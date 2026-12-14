@@ -55,7 +55,7 @@ test("Live creation uses client delegation, restricted browser events, and serve
     const f = fixture();
     const owner = await f.service.start("v=0 offer");
     const body = JSON.parse(f.requests[0].options.body);
-    assert.equal(body.session.model, "gpt-live-1");
+    assert.equal(body.session.model, "gpt-live-1.1");
     assert.equal(body.session.delegation.type, "client");
     assert.deepEqual(body.session.client.data_channel.allowed_client_events, []);
     assert.equal(body.session.store, false);

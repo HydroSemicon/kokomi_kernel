@@ -99,7 +99,7 @@
 
     "live": {
         "enabled": true,
-        "model": "gpt-live-1",
+        "model": "gpt-live-1.1",
         "voice": "harema",
         "apiBaseUrl": "https://api.openai.com/v1/live",
         "socketBaseUrl": "wss://api.openai.com/v1/live",

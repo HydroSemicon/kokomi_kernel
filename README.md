@@ -301,11 +301,13 @@ An unfinished intention recovered after restart becomes an explicit unknown/inte
 ## Voice I/O
 
 The default `config.live.enabled: true` separates conversation from embodied control.
+`config.live.model` defaults to `gpt-live-1.1`; the voice remains `harema`.
 Start the Kernel with `npm start`, open `http://localhost:3000/`, and use **会話開始** / **会話終了**.
 Set `OPENAI_API_KEY` on the server. No persona file is required or loaded.
 The full `control_prompt.md` is sent at Live session creation so Live knows the system's capabilities
 and constraints before speaking. The shared prompt separates Live's conversation/delegation role
-from Responses' JSON control role. Restart the Kernel and start a new conversation after editing it.
+from Responses' JSON control role. Live 1.1 uses plain-language backend delegation instructions.
+Restart the Kernel and start a new conversation after changing the model or control prompt.
 For restricted API keys, enable Live Write and Responses Write; Live reports `missing_scope`
 and Responses inference also requires `api.responses.write`. The Kernel calls `gpt-6-luna` through Responses by default. Voice continues while control, vision, search, or memory work is pending. Use `npm ci` to install the locked dependencies.
 

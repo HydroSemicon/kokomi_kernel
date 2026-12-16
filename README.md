@@ -360,6 +360,8 @@ See [the runtime configuration](config.json), [Live session service](src/live/se
 | GET / POST | `/api/perception/beats/cough-detection` | Cough detection status and persistent ON/OFF control |
 | POST | `/api/perception/beats/heartbeat` | BEATs bridge process status |
 | GET / POST | `/api/perception/vision/deepsort` | DeepSORT process status and persistent ON/OFF control |
+| GET | `/api/perception/vision/deepsort/stream` | Unmodified annotated MJPEG camera stream |
+| GET / POST | `/api/perception/vision/deepsort/face-events` | Vision face/person event delivery status and local-console switch |
 | POST | `/internal_state` | Normalized homeostatic signals |
 | GET | `/api/behavior/state` | State, world, drives, social state, action state, and proposals |
 | POST | `/api/behavior/tick` | Explicit behavior evaluation tick |
@@ -396,6 +398,42 @@ back ON to retry. Managed DeepSORT binds to the loopback host and port in
 endpoint. For a custom Vision port, set the same port in `faceMemory.enrollUrl`.
 To move from manual to managed operation, stop the manually launched service
 before switching ON. For manual operation, leave the switch OFF.
+
+The dashboard's **カメラ映像・身体姿勢** panels display the annotated DeepSORT
+camera stream and the existing BNO055 3D pose monitor. Managed DeepSORT sets
+`VISION_DISPLAY_ENABLED=false`, so no OpenCV desktop window opens. Camera frames
+are relayed from `/stream/annotated` without decoding, re-encoding, or a new FPS
+limit; the Vision service's `VISION_UI_STREAM_FPS` setting remains in effect
+(30 FPS by default). The stream origin follows `vision.snapshotUrl`; optionally
+set `vision.streamUrl` to override its URL. Closing the page releases the camera
+connection. Repeated dashboard updates do not restart either monitor.
+
+Use **顔認識イベントの送信** to replace the desktop window's **E to toggle**
+control. Alternatively, focus the camera panel and press **E**. This changes
+`/face-events` on the existing Vision service and leaves camera streaming and
+recognition running. The control reads the current upstream state, including
+changes made in the standalone Vision console. A failed request is shown as
+unknown until a later read confirms the state; writes are never retried
+automatically. Switching requires the local Kernel console. If
+`VISION_EVENT_SEND_ENABLED=false` disables delivery globally, the switch is
+disabled and displays OFF. This event-delivery switch is separate from
+**人物認識**, which starts and stops the whole managed process. Its state remains
+owned by Vision and is not persisted by the Kernel.
+
+Set `dashboard.poseMonitorUrl` to the BNO055 monitor's address (default
+`http://192.168.0.118:5002/`). The embedded page connects directly to the existing
+HAL service and retains its Web Worker, NDJSON sensor stream, display-synchronized
+3D rendering, connection diagnostics, and Hz counters. The Kernel adds no pose
+polling or rendering timer and does not start or reconfigure the sensor service.
+The browser must be able to reach this address and allow it to be framed; when
+serving the Kernel over HTTPS, serve the monitor over HTTPS as well. Use the
+panel's reconnect button after a connection failure. Pose viewing does not add
+IMU observations to the Kernel's body state.
+
+The relay tests verify unchanged bytes, delivery before the source finishes,
+continued streaming beyond the connection timeout, and disconnect cleanup.
+Actual camera FPS and pose receive/render Hz require comparison on the target
+hardware with the standalone consoles; automated fixtures do not measure those.
 
 ## Persistence and recovery
 

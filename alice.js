@@ -25,6 +25,7 @@ import { ApiDiagnostics } from "./src/live/api-diagnostics.js";
 import { CoughDetectionService, mountCoughRoutes } from "./src/perception/cough-service.js";
 import { BeatsCoughBridge, configuredDetectorCommand } from "./src/perception/beats-cough-bridge.js";
 import { DeepSortService, mountDeepSortRoutes } from "./src/perception/deepsort-service.js";
+import { consoleMonitorCapabilities, mountConsoleMonitorRoutes } from "./src/perception/console-monitors.js";
 
 const config = JSON.parse(fs.readFileSync(process.env.KOKOMI_CONFIG_PATH
     ? path.resolve(process.env.KOKOMI_CONFIG_PATH) : new URL("./config.json", import.meta.url), "utf8"));
@@ -171,6 +172,7 @@ async function dispatchCognitiveContext(context, { releaseLeaseOnFailure = true,
 --------------------------- */
 const kernelStartedAt = Date.now();
 const dashboardDirectory = fileURLToPath(new URL("./dashboard", import.meta.url));
+const monitorCapabilities = consoleMonitorCapabilities({ vision: config.vision, dashboard: config.dashboard, route: config.routes.deepSort });
 const dashboardClients = new Set();
 const recentActivity = [];
 let activitySequence = 0;
@@ -367,6 +369,7 @@ function publicDashboardState() {
             memoryEndpoint: config.routes.memoryProposals,
             coughDetectionEndpoint: config.routes.coughDetection,
             deepSortEndpoint: config.routes.deepSort,
+            monitors: monitorCapabilities,
             live: { enabled: LIVE_ENABLED, iceTimeoutMs: config.live.iceTimeoutMs,
                 silenceWarningSeconds: config.live.silenceWarningSeconds,
                 silenceWarningRepeatSeconds: config.live.silenceWarningRepeatSeconds,
@@ -1007,6 +1010,7 @@ app.use((req, res, next) => {
 mountCoughRoutes(app, { service: coughService, routes: config.routes,
     ready: Promise.all([runtimeReady, coughReady]) });
 mountDeepSortRoutes(app, config.routes.deepSort, deepSortService);
+mountConsoleMonitorRoutes(app, { vision: config.vision, capabilities: monitorCapabilities });
 coughReady.then(() => updateService("beats", { status: coughService.enabled ? "idle" : "disabled",
     detail: coughService.enabled ? "Preparing cough detection" : "Cough detection disabled" }))
     .catch((error) => updateService("beats", { status: "degraded", detail: error.message }));

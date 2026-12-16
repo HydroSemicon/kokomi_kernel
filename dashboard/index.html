@@ -101,6 +101,45 @@
                         </label>
                     </article>
 
+                    <div class="section-heading">
+                        <div><p class="eyebrow">PERCEPTION MONITORS</p><h2>カメラ映像・身体姿勢</h2></div>
+                        <p class="section-note">連続配信・モニタ本来の描画周期で表示</p>
+                    </div>
+                    <div class="monitor-grid">
+                        <article id="vision-monitor-panel" class="panel monitor-panel" tabindex="0" aria-labelledby="camera-heading">
+                            <div class="panel-head">
+                                <div><p class="eyebrow">DEEPSORT CAMERA</p><h2 id="camera-heading">追跡結果付きカメラ映像</h2></div>
+                                <button id="camera-reconnect" class="button secondary" type="button">映像を再接続</button>
+                            </div>
+                            <div class="camera-stage">
+                                <img id="vision-camera" alt="DeepSORTの人物追跡・顔認識結果付きカメラ映像">
+                                <p id="vision-camera-status" class="camera-status" role="status">映像に接続しています</p>
+                            </div>
+                            <div class="monitor-controls">
+                                <div>
+                                    <h3 id="face-events-heading">顔認識イベントの送信</h3>
+                                    <p id="face-events-status" class="section-note" aria-live="polite">状態を取得しています</p>
+                                    <p class="section-note">映像と認識処理は継続します。映像パネルにフォーカスして <kbd>E</kbd> でも切替可能です。</p>
+                                </div>
+                                <label class="perception-switch" for="face-events-enabled">
+                                    <input id="face-events-enabled" type="checkbox" role="switch" aria-labelledby="face-events-heading"
+                                        aria-describedby="face-events-status" disabled>
+                                    <span class="perception-switch-track" aria-hidden="true"></span>
+                                    <span id="face-events-label">不明</span>
+                                </label>
+                            </div>
+                            <p class="monitor-foot"><a id="vision-console-link" target="_blank" rel="noreferrer">DeepSORT コンソールを開く（カーネルと同じPC）</a></p>
+                        </article>
+                        <article class="panel monitor-panel" aria-labelledby="pose-heading">
+                            <div class="panel-head">
+                                <div><p class="eyebrow">BNO055 ORIENTATION</p><h2 id="pose-heading">身体姿勢の3Dモデル</h2></div>
+                                <button id="pose-reconnect" class="button secondary" type="button">姿勢モニタを再接続</button>
+                            </div>
+                            <iframe id="pose-monitor" title="BNO055 姿勢モニタ：3Dモデル・取得Hz・描画Hz" referrerpolicy="no-referrer"></iframe>
+                            <p class="monitor-foot">接続状態・取得Hz・描画Hzはモニタ内に表示されます。<a id="pose-monitor-link" target="_blank" rel="noreferrer">姿勢モニタを開く</a></p>
+                        </article>
+                    </div>
+
                     <div class="overview-grid">
                         <article class="panel services-panel">
                             <div class="panel-head"><div><p class="eyebrow">CONNECTIONS</p><h2>接続サービス</h2></div><span id="service-count" class="counter">--</span></div>

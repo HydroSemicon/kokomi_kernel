@@ -232,6 +232,10 @@
         "socialProposals": "/api/social/proposals"
     },
 
+    "dashboard": {
+        "poseMonitorUrl": "http://192.168.0.118:5002/"
+    },
+
     "server": {
         "port": 3000
     }

@@ -97,6 +97,12 @@ test("isolated Kernel starts without an API key, serves Live controls, and repor
     assert.equal((await fetch(`${base}/dashboard/live-client.js`)).status, 200);
     assert.equal((await fetch(`${base}/dashboard/live-audio-monitor.js`)).status, 200);
     assert.match(page, /id="memory-records"/u);
+    assert.match(page, /id="vision-camera"/u);
+    assert.match(page, /id="pose-monitor"/u);
+    assert.match(page, /id="face-events-enabled"/u);
+    assert.equal((await fetch(`${base}/dashboard/perception-monitors.js`)).status, 200);
+    assert.equal(status.capabilities.monitors.cameraStreamEndpoint, "/api/perception/vision/deepsort/stream");
+    assert.equal(status.capabilities.monitors.poseMonitorUrl, "http://192.168.0.118:5002/");
     const create = await fetch(`${base}/api/live/session`, { method: "POST",
         headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" }, body: JSON.stringify({ sdp: "v=0 offer" }) });
     assert.equal(create.status, 503);
@@ -327,7 +333,7 @@ test("local DeepSORT switch starts one managed process and stops its Windows lau
     const listener = `
         const { createServer } = require("node:http");
         createServer((_req, res) => res.end(JSON.stringify({
-            pid: process.pid, eventUrl: process.env.VISION_EVENT_URL, cwd: process.cwd()
+            pid: process.pid, eventUrl: process.env.VISION_EVENT_URL, cwd: process.cwd(), display: process.env.VISION_DISPLAY_ENABLED
         }))).listen(Number(process.env.VISION_HTTP_PORT), process.env.VISION_HTTP_HOST);
         setTimeout(() => process.exit(0), 30000).unref();
     `;
@@ -377,6 +383,7 @@ test("local DeepSORT switch starts one managed process and stops its Windows lau
         }
         assert.ok(processInfo, "The managed process did not start listening");
         assert.equal(processInfo.eventUrl, `${base}/test_vision_event`);
+        assert.equal(processInfo.display, "false");
         assert.equal(processInfo.cwd, visionDirectory);
         assert.equal((await (await post(true)).json()).status, "running");
         assert.equal((await (await fetch(visionUrl)).json()).pid, processInfo.pid);

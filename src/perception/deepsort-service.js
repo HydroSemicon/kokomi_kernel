@@ -114,7 +114,7 @@ export class DeepSortService {
             const child = spawn(python, [script], {
                 cwd, shell: false, windowsHide: true, stdio: "ignore",
                 env: { ...process.env, VISION_EVENT_URL: this.kernelUrl,
-                    VISION_HTTP_HOST: host, VISION_HTTP_PORT: String(port) },
+                    VISION_HTTP_HOST: host, VISION_HTTP_PORT: String(port), VISION_DISPLAY_ENABLED: "false" },
             });
             this.child = child;
             let processError;

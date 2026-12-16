@@ -1,4 +1,9 @@
 import { LiveBrowserClient } from "/dashboard/live-client.js";
+import { PerceptionMonitors } from "/dashboard/perception-monitors.js";
+
+const perceptionMonitors = new PerceptionMonitors();
+window.addEventListener("pagehide", () => perceptionMonitors.close());
+window.addEventListener("pageshow", () => perceptionMonitors.update(state.snapshot?.capabilities?.monitors));
 
 const state = {
     snapshot: null,
@@ -272,6 +277,7 @@ function render(snapshot) {
     renderSensors(snapshot);
     renderCoughDetection(snapshot);
     renderDeepSort(snapshot);
+    perceptionMonitors.update(snapshot.capabilities?.monitors);
     renderServices(snapshot);
     renderActivity(snapshot);
     renderEndpoints(snapshot);

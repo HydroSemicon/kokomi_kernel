@@ -7,9 +7,10 @@ import { fileURLToPath } from "node:url";
 import { createServer, request } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
 import { spawn } from "node:child_process";
-import { WebSocketServer } from "ws";
+import WebSocket, { WebSocketServer } from "ws";
+import { elevenAgentUpdate } from "../src/live/eleven-agent.js";
 
-async function startKernel(t, { key = "", route = null, configure = () => {}, onLiveEvent = () => {} } = {}) {
+async function startKernel(t, { key = "", route = null, configure = () => {}, onLiveEvent = () => {}, provider = "openai" } = {}) {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), "kokomi-live-runtime-"));
     const device = createServer(async (req, res) => {
         res.setHeader("Content-Type", "application/json");
@@ -20,11 +21,11 @@ async function startKernel(t, { key = "", route = null, configure = () => {}, on
     });
     const liveSockets = new WebSocketServer({ server: device });
     liveSockets.on("connection", (socket) => {
-        socket.send(JSON.stringify({ type: "session.started", event_id: "started" }));
+        if (provider === "openai") socket.send(JSON.stringify({ type: "session.started", event_id: "started" }));
         socket.on("message", (bytes) => {
             const event = JSON.parse(bytes.toString());
-            onLiveEvent(event);
-            socket.send(JSON.stringify(event.type === "session.close"
+            onLiveEvent(event, socket);
+            if (provider === "openai") socket.send(JSON.stringify(event.type === "session.close"
                 ? { type: "session.closed", event_id: `closed_${event.event_id}`, usage: { duration_seconds: 0 } }
                 : { type: "session.updated", client_event_id: event.event_id }));
         });
@@ -40,11 +41,13 @@ async function startKernel(t, { key = "", route = null, configure = () => {}, on
     config.coughDetection.storagePath = path.join(folder, "cough-settings.json");
     config.coughDetection.managedProcess = false;
     config.live.conversationPath = path.join(folder, "conversation.jsonl");
+    config.live.provider = provider;
     config.live.checkpointPath = path.join(folder, "checkpoint.json");
     config.sensors.bme280Url = `${deviceUrl}/environment`;
     config.sensors.brightnessUrl = `${deviceUrl}/brightness`;
     config.responses.url = `${deviceUrl}/responses`;
     config.live.apiBaseUrl = deviceUrl;
+    config.live.eleven.apiBaseUrl = deviceUrl;
     config.live.socketBaseUrl = deviceUrl.replace("http:", "ws:");
     config.vision.snapshotUrl = `${deviceUrl}/snapshot`;
     config.actions.ledChange.endpointUrl = `${deviceUrl}/led`;
@@ -52,7 +55,7 @@ async function startKernel(t, { key = "", route = null, configure = () => {}, on
     const configPath = path.join(folder, "config.json");
     await fs.writeFile(configPath, JSON.stringify(config));
     const root = fileURLToPath(new URL("../", import.meta.url));
-    const environment = { ...process.env, KOKOMI_CONFIG_PATH: configPath, OPENAI_API_KEY: key,
+    const environment = { ...process.env, KOKOMI_CONFIG_PATH: configPath, OPENAI_API_KEY: key, ELEVENLABS_API_KEY: key,
         KOKOMI_PERSONA_PATH: path.join(folder, "unused-env-persona.md") };
     delete environment.NODE_TEST_CONTEXT;
     const child = spawn(process.execPath, ["alice.js"], { cwd: root, windowsHide: true,
@@ -152,6 +155,90 @@ test("Live startup sends the entire shared control prompt without using any pers
         assert.equal((await post("stop", { token: owner.control_token })).status, 200);
         assert.equal(created.length, 1); // The control prompt is sent only during session creation.
     });
+});
+
+test("Eleven voice reaches Responses vision and the action gate through server-owned asynchronous tools", async (t) => {
+    const control = await fs.readFile(new URL("../control_prompt.md", import.meta.url), "utf8");
+    let agent;
+    let upstream;
+    let ledCalls = 0;
+    const events = [];
+    const contexts = [];
+    const base = await startKernel(t, { provider: "elevenlabs", key: "test-key",
+        configure: (config) => {
+            config.live.delegationQuietMs = 10;
+            config.memory.extraction.enabled = false;
+            agent = elevenAgentUpdate({ conversation_config: { realtime_model: "eleven_realtime_v1_mini",
+                agent: { prompt: {} }, tts: { voice_id: "mock_voice" } }, platform_settings: {} }, config.live, control);
+        },
+        onLiveEvent: (event, socket) => {
+            events.push(event);
+            if (event.type === "conversation_initiation_client_data") {
+                upstream = socket;
+                socket.send(JSON.stringify({ type: "conversation_initiation_metadata", conversation_initiation_metadata_event: {
+                    conversation_id: "conv_kernel", user_input_audio_format: "pcm_16000", agent_output_audio_format: "pcm_24000",
+                } }));
+            }
+        },
+        route: async (req, res) => {
+            if (req.url.startsWith("/agents/")) { res.end(JSON.stringify(agent)); return true; }
+            if (req.url.startsWith("/conversation/get-signed-url")) {
+                res.end(JSON.stringify({ signed_url: `ws://${req.headers.host}/conversation?token=mock` })); return true;
+            }
+            if (req.url === "/led") { ledCalls++; res.end("{}"); return true; }
+            if (req.url === "/snapshot") { res.setHeader("Content-Type", "image/jpeg"); res.end(Buffer.from([255, 216, 255, 217])); return true; }
+            if (req.url !== "/responses") return false;
+            const chunks = [];
+            for await (const chunk of req) chunks.push(chunk);
+            const body = JSON.parse(Buffer.concat(chunks));
+            const context = JSON.parse(body.input[0].content[0].text);
+            contexts.push({ context, content: body.input[0].content });
+            const payload = { turn_id: context.turn_id, result: context.task === "live_vision" ? "赤いマグです。" : null,
+                ...(context.task === "live_vision" ? {} : { actions: [{ type: "led_change", params: { color: "#FFFFFF" } }], requests: [] }) };
+            res.end(JSON.stringify({ status: "completed", output: [{ type: "message", role: "assistant", status: "completed",
+                content: [{ type: "output_text", text: JSON.stringify(payload) }] }] }));
+            return true;
+        } });
+    const post = (endpoint, body) => fetch(base + endpoint, { method: "POST", headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" }, body: JSON.stringify(body) });
+    const snapshot = await (await fetch(base + "/api/dashboard/status")).json();
+    assert.equal(snapshot.capabilities.live.provider, "elevenlabs");
+    assert.equal((await fetch(base + "/vendor/eleven/client.js")).status, 200);
+    for (const name of ["rawAudioProcessor.js", "audioConcatProcessor.js", "libsamplerate.worklet.js"]) {
+        assert.equal((await fetch(base + "/vendor/eleven/" + name)).status, 200);
+    }
+    const owner = await (await post("/api/live/session", {})).json();
+    assert.ok(owner.control_token);
+    const browser = new WebSocket(base.replace("http:", "ws:") + owner.media_path, ["convai", `bearer.${owner.control_token}`],
+        { headers: { Origin: "http://localhost:3000" } });
+    t.after(() => browser.terminate());
+    await new Promise((resolve, reject) => { browser.once("open", resolve); browser.once("error", reject); });
+    browser.send(JSON.stringify({ type: "conversation_initiation_client_data" }));
+    const waitFor = async (condition) => {
+        const deadline = Date.now() + 5000;
+        while (!condition() && Date.now() < deadline) await delay(20);
+        assert.ok(condition());
+    };
+    await waitFor(() => Boolean(upstream));
+    const send = (value) => upstream.send(JSON.stringify(value));
+    const ask = (text, id) => {
+        send({ type: "user_transcript", user_transcription_event: { user_transcript: text, event_id: id } });
+        send({ type: "client_tool_call", client_tool_call: { tool_name: "ask_kernel", tool_call_id: `call_${id}`,
+            expects_response: true, parameters: {}, event_id: id + 1 } });
+    };
+    ask("LEDを白にして", 1);
+    send({ type: "user_transcript", user_transcription_event: { user_transcript: "待っている間に別の話をしよう", event_id: 10 } });
+    await waitFor(() => events.some((event) => event.type === "client_tool_result" && event.tool_call_id === "call_1"));
+    assert.equal(ledCalls, 1);
+    assert.equal(contexts[0].context.trigger.payload.text, "LEDを白にして");
+    assert.match(events.find((event) => event.tool_call_id === "call_1").result, /succeeded/);
+    send({ type: "agent_response", agent_response_event: { agent_response: "LEDを白にしたよ。", event_id: 3 } });
+    ask("これ何？", 4);
+    await waitFor(() => events.some((event) => event.tool_call_id === "call_4"));
+    assert.equal(contexts.at(-1).context.task, "live_vision");
+    assert.equal(contexts.at(-1).content[1].type, "input_image");
+    assert.equal(events.find((event) => event.tool_call_id === "call_4").result, "赤いマグです。");
+    assert.ok(events[0].conversation_config_override.agent.prompt.prompt.includes(control));
+    assert.equal((await (await post("/api/live/stop", { token: owner.control_token })).json()).closeConfirmed, true);
 });
 
 test("typed control uses Responses, attaches a snapshot, rejects mismatched turns and publishes search citations", async (t) => {

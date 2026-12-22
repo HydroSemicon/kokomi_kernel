@@ -1,4 +1,5 @@
 import { LiveBrowserClient } from "/dashboard/live-client.js";
+import { ElevenBrowserClient } from "/dashboard/eleven-client.js";
 import { PerceptionMonitors } from "/dashboard/perception-monitors.js";
 
 const perceptionMonitors = new PerceptionMonitors();
@@ -460,11 +461,11 @@ function renderLiveAvailability(snapshot) {
     if (!live?.enabled) return;
     if (liveClient) Object.assign(liveClient.config, live);
     $("#live-start").disabled = !live.ready || Boolean(liveClient?.active || liveClient?.starting || liveClient?.closing || liveClient?.owner);
-    if (!live.ready) $("#live-status").textContent = "サーバーに OPENAI_API_KEY を設定してください";
+    if (!live.ready) $("#live-status").textContent = `サーバーに ${live.keyName ?? "OPENAI_API_KEY"} を設定してください`;
 }
 
 function bindLive() {
-    liveClient = new LiveBrowserClient({
+    const options = {
         config: { iceTimeoutMs: state.snapshot?.capabilities?.live?.iceTimeoutMs ?? 10000 },
         onSilenceWarning: ({ silentSeconds, soundPlayed }) => {
             const message = `${silentSeconds}秒間音声がありません。Live は接続中です。使い終わったら「会話終了」を押してください。`;
@@ -489,13 +490,20 @@ function bindLive() {
             transcript.textContent = (transcript.textContent + prefix + delta).slice(-6000);
             transcript.scrollTop = transcript.scrollHeight;
         },
+    };
+    $("#live-start").addEventListener("click", () => {
+        const live = state.snapshot?.capabilities?.live;
+        if (!live?.ready) return;
+        const Client = live.provider === "elevenlabs" ? ElevenBrowserClient : LiveBrowserClient;
+        if (!(liveClient instanceof Client)) {
+            if (liveClient?.active || liveClient?.starting || liveClient?.owner) return;
+            liveClient = new Client({ ...options, config: { ...live } });
+        }
+        liveClient.start().catch((error) => showToast("会話を開始できません", error.message, true));
     });
-    $("#live-start").addEventListener("click", () => liveClient.start().catch((error) => {
-        showToast("Live を開始できません", error.message, true);
-    }));
-    $("#live-stop").addEventListener("click", () => liveClient.stop());
-    $("#live-audio-resume").addEventListener("click", () => liveClient.resumeAudio());
-    window.addEventListener("pagehide", () => liveClient.pageHide());
+    $("#live-stop").addEventListener("click", () => liveClient?.stop());
+    $("#live-audio-resume").addEventListener("click", () => liveClient?.resumeAudio());
+    window.addEventListener("pagehide", () => liveClient?.pageHide());
 }
 
 function bindForms() {

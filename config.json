@@ -99,6 +99,15 @@
 
     "live": {
         "enabled": true,
+        "provider": "elevenlabs",
+        "eleven": {
+            "agentId": "agent_3601m9tf4qkpf5a9vxg26vevdqky",
+            "model": "eleven_realtime_v1_mini",
+            "apiBaseUrl": "https://api.elevenlabs.io/v1/convai",
+            "maxSessionSeconds": 600,
+            "toolTimeoutSeconds": 120,
+            "firstMessage": "こんにちは。今日はどんな話をしようか。"
+        },
         "model": "gpt-live-1.1",
         "voice": "harema",
         "apiBaseUrl": "https://api.openai.com/v1/live",

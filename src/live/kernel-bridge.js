@@ -126,12 +126,16 @@ export class LiveKernelBridge {
     }
 
     submitCoughContext(context, { valid = () => true } = {}) {
+        if (this.live.requestCoughCheckIn && this.live.status === "active") {
+            if (valid()) this.live.requestCoughCheckIn();
+            return Promise.resolve(null);
+        }
         const sessionId = this.live.session?.id;
         const current = () => valid() && this.live.session?.id === sessionId;
         return this.queue.submit(async () => {
             if (!current()) return null;
             const payload = await this.runBackend({ ...context, task: "live_control",
-                response_contract: "A recent microphone event detected a cough nearby. Return a brief, gentle Japanese check-in in result, such as 大丈夫？ 少し休む？. The speaker is unidentified; do not claim a named person coughed or diagnose illness. Do not repeatedly warn or give unsolicited medical advice. Return empty actions and requests. Copy turn_id unchanged." },
+                response_contract: "A recent microphone event detected a cough nearby. Choose a brief Japanese reaction in your own words based on the conversation and return it in result. In a one-on-one conversation treat the cough as the user’s, regardless of the unidentified microphone source. Do not diagnose illness. Do not repeatedly warn or give unsolicited medical advice. Return empty actions and requests. Copy turn_id unchanged." },
             { valid: current });
             if (!current()) return null;
             if (payload.actions?.length || payload.requests?.length) throw new Error("Cough reactions must be read-only");

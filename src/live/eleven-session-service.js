@@ -31,6 +31,8 @@ export function gateQuietPcm(session, base64, db) {
 
 // The Kernel owns the provider connection. The browser can send microphone samples,
 // but cannot forge provider transcripts, tool calls, tool results or startup context.
+const COUGH_CUE = "【カーネル通知】会話相手のユーザーが咳をしました。";
+
 export class ElevenSessionService extends LiveSessionService {
     constructor(options) {
         super(options);
@@ -234,7 +236,7 @@ export class ElevenSessionService extends LiveSessionService {
             const text = user ? data?.user_transcript : data?.agent_response;
             if (typeof text !== "string" || text.length > 16000) return;
             // Neither an echoed sensor cue nor an ASR placeholder is user evidence.
-            if (user && (text.trim().startsWith("【カーネル通知】") || isUnclearTranscript(text))) {
+            if (user && (text.trim() === COUGH_CUE || text.trim().startsWith("【カーネル通知】") || isUnclearTranscript(text))) {
                 session.nonSpeech = true;
                 return;
             }
@@ -263,6 +265,18 @@ export class ElevenSessionService extends LiveSessionService {
         } else if (["interruption", "vad_score", "agent_response_correction", "agent_response_metadata", "agent_speaker"].includes(event.type)) {
             this.toClient(session, event);
         }
+    }
+
+    requestCoughCheckIn() {
+        const session = this.session;
+        if (!session?.started || session.finished || session.closing || this.status !== "active") return false;
+        const sent = this.send(session, { type: "user_message", text: COUGH_CUE });
+        if (sent) {
+            session.nonSpeech = true;
+            session.lastCueAt = this.clock();
+        }
+        this.onDiagnostic("eleven.cough.submitted", { sessionId: session.id, sent });
+        return sent;
     }
 
     handleTool(session, call) {

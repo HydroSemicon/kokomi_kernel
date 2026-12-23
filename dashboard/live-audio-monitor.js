@@ -96,7 +96,7 @@ export class LiveAudioMonitor {
         if (this.lastWarning !== null && now - this.lastWarning < (this.config.silenceWarningRepeatSeconds ?? 60) * 1000) return;
         this.lastWarning = now;
         let soundPlayed = false;
-        try { soundPlayed = this.alarm.play(); } catch (error) { this.lastAlarmError = error.message; }
+        try { if (!this.config.sleeping) soundPlayed = this.alarm.play(); } catch (error) { this.lastAlarmError = error.message; }
         this.onWarning({ silentSeconds: Math.floor((now - this.lastActivity) / 1000), soundPlayed });
     }
     snapshot() {

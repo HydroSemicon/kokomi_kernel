@@ -6,12 +6,16 @@
   "scripts": {
     "start": "node alice.js",
     "test": "node --test",
-    "memory:list": "node tools/memory-list.js"
+    "memory:list": "node tools/memory-list.js",
+    "eleven:setup": "node tools/eleven-setup.js"
   },
   "dependencies": {
+    "@alexanderolsen/libsamplerate-js": "2.1.2",
     "@atproto/api": "^0.19.13",
+    "@elevenlabs/client": "1.44.0",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "express-rate-limit": "8.7.6",
     "ws": "^8.20.0"
   }
 }

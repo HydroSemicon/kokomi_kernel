@@ -1,3 +1,7 @@
+function band(value) {
+    return !Number.isFinite(value) ? "unknown" : value >= 0.75 ? "high" : value >= 0.3 ? "medium" : "low";
+}
+
 function unknownFact(reason) {
     return { value: null, status: "unknown", reason };
 }
@@ -38,6 +42,10 @@ export class WorldModel {
             schema_version: "1.0",
             derived_from_state_revision: state.revision,
             generated_at: state.generated_at,
+            body: known(state.imu) ? {
+                posture: state.imu.value.posture, motion: state.imu.value.motion,
+                stability: band(state.imu.value.need), load: band(state.imu.value.load),
+            } : null,
             room: {
                 is_occupied: occupied,
                 visible_people: state.perception.visible_people.map((person) => ({

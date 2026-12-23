@@ -119,13 +119,21 @@ export class LlmResponseProtocol {
         return null;
     }
 
-    audit(payload, { task = null } = {}) {
+    audit(payload, { task = null, spontaneous = false } = {}) {
         if (!isPlainObject(payload)) return { ok: false, reason: "payload must be a JSON object" };
         for (const field of Object.keys(payload)) {
             if (!this.validTopLevelFields.has(field)) return { ok: false, reason: `unknown top-level field: ${field}` };
         }
         if (typeof payload.turn_id !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/u.test(payload.turn_id)) {
             return { ok: false, reason: "turn_id must match a pending cognitive context" };
+        }
+        if (task === "live_control" && spontaneous) {
+            if (!hasExactlyKeys(payload, ["turn_id", "result", "actions", "requests"])
+                || !Array.isArray(payload.actions) || payload.actions.length
+                || !Array.isArray(payload.requests) || payload.requests.length) {
+                return { ok: false, reason: "spontaneous turns require a result and empty actions and requests" };
+            }
+            if (payload.result === null) return { ok: true, payload, silent: true };
         }
         if (task === "live_vision") {
             return hasExactlyKeys(payload, ["turn_id", "result"]) && typeof payload.result === "string"

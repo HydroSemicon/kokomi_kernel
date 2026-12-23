@@ -1,4 +1,4 @@
-function isLoopbackAddress(address) {
+export function isLoopbackAddress(address) {
     if (typeof address !== "string") return false;
     const normalized = address.toLowerCase();
     if (normalized === "::1" || normalized === "0:0:0:0:0:0:0:1") return true;

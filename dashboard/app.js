@@ -1,4 +1,5 @@
 import { LiveBrowserClient } from "/dashboard/live-client.js";
+import { ElevenBrowserClient } from "/dashboard/eleven-client.js";
 import { PerceptionMonitors } from "/dashboard/perception-monitors.js";
 
 const perceptionMonitors = new PerceptionMonitors();
@@ -17,6 +18,7 @@ const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
 const serviceNames = {
     kernel: "Kernel API",
+    live: "Live 会話",
     responses: "Responses API",
     bme280: "環境センサー",
     brightness: "照度センサー",
@@ -39,10 +41,10 @@ const statusLabels = {
 };
 
 const sensorDefinitions = [
-    { key: "temperature", label: "気温", icon: "♨", unit: "°C", digits: 1 },
-    { key: "humidity", label: "湿度", icon: "◌", unit: "%", digits: 1 },
-    { key: "pressure", label: "気圧", icon: "↕", unit: "hPa", digits: 0 },
-    { key: "brightness", label: "明るさ", icon: "☀", unit: "raw", digits: 0 },
+    { key: "temperature", label: "気温", unit: "°C", digits: 1 },
+    { key: "humidity", label: "湿度", unit: "%", digits: 1 },
+    { key: "pressure", label: "気圧", unit: "hPa", digits: 0 },
+    { key: "brightness", label: "明るさ", unit: "raw", digits: 0 },
 ];
 
 function escapeHtml(value) {
@@ -74,36 +76,36 @@ function formatUptime(seconds) {
     const days = Math.floor(seconds / 86400);
     const hours = Math.floor((seconds % 86400) / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
-    if (days) return `${days}日 ${hours}時間`;
-    if (hours) return `${hours}時間 ${minutes}分`;
-    return `${minutes}分 ${seconds % 60}秒`;
+    const dayPart = days ? `${days}日 ` : "";
+    const hourPart = days || hours ? `${hours}時間 ` : "";
+    return `${dayPart}${hourPart}${minutes}分 ${seconds % 60}秒`;
 }
 
 function calculateSuccess(endpoints) {
     const calls = endpoints.reduce((sum, endpoint) => sum + endpoint.calls, 0);
     const errors = endpoints.reduce((sum, endpoint) => sum + endpoint.errors, 0);
-    return calls === 0 ? 100 : Math.round(((calls - errors) / calls) * 100);
+    return calls === 0 ? "未集計" : `${Math.round(((calls - errors) / calls) * 100)}%`;
 }
 
-function renderHero(snapshot) {
-    const unhealthy = snapshot.services.filter((service) => ["offline", "degraded"].includes(service.status));
-    const kernelStatus = unhealthy.length ? "degraded" : "online";
+function renderSystemStatus(snapshot) {
+    const unhealthy = snapshot.services.filter((service) => ["offline", "degraded", "error"].includes(service.status));
+    const checking = snapshot.services.some((service) => service.status === "checking");
+    const kernelStatus = unhealthy.length ? "degraded" : checking ? "checking" : "online";
     const responses = snapshot.services.find((service) => service.id === "responses");
     const dot = $("#kernel-dot");
     dot.className = `status-dot ${kernelStatus}`;
-    $("#kernel-label").textContent = kernelStatus === "online" ? "システム正常" : `${unhealthy.length}件の要確認項目`;
-    $("#kernel-description").textContent = kernelStatus === "online" ? "すべての主要コンポーネントが稼働しています" : "詳細を確認し、切断中のサービスを復旧してください";
+    $("#kernel-label").textContent = unhealthy.length ? `要確認 ${unhealthy.length}件` : statusLabels[kernelStatus];
     $("#uptime").textContent = formatUptime(snapshot.kernel.uptimeSeconds);
     $("#responses-summary").textContent = statusLabels[responses?.status] || "不明";
-    $("#api-success").textContent = `${calculateSuccess(snapshot.endpoints)}%`;
+    $("#api-success").textContent = calculateSuccess(snapshot.endpoints);
     $("#last-update").textContent = formatClock(snapshot.generatedAt);
-    $("#sidebar-port").textContent = `:${snapshot.kernel.port}`;
     $("#footer-version").textContent = `v${snapshot.kernel.version} · localhost:${snapshot.kernel.port}`;
 
     const banner = $("#alert-banner");
     if (unhealthy.length) {
         banner.hidden = false;
-        banner.innerHTML = `<strong>${unhealthy.length}件の接続に問題があります。</strong> ${unhealthy.map((item) => escapeHtml(serviceNames[item.id] || item.label)).join("、")}を確認してください。`;
+        const names = unhealthy.map((item) => serviceNames[item.id] || item.label).join("、");
+        $("#alert-services").textContent = `${names}の接続を確認してください。`;
     } else {
         banner.hidden = true;
     }
@@ -116,7 +118,7 @@ function renderSensors(snapshot) {
         const available = typeof value === "number" && Number.isFinite(value);
         const formatted = available ? value.toFixed(sensor.digits) : "--";
         return `<article class="sensor-card">
-            <div class="sensor-top"><span>${sensor.label}</span><span class="sensor-icon" aria-hidden="true">${sensor.icon}</span></div>
+            <span>${sensor.label}</span>
             <div class="sensor-value"><strong>${formatted}</strong><span>${sensor.unit}</span></div>
             <span class="sensor-state">${available ? "リアルタイム取得中" : "データ待機中"}</span>
         </article>`;
@@ -125,10 +127,9 @@ function renderSensors(snapshot) {
 }
 
 function renderServices(snapshot) {
-    const ordered = ["responses", "bme280", "brightness", "actuators", "vision", "faceMemory"];
+    const ordered = ["kernel", "responses", "live", "bme280", "brightness", "imu", "beats", "actuators", "vision", "faceMemory"];
     const services = ordered.map((id) => snapshot.services.find((item) => item.id === id)).filter(Boolean);
-    const healthy = services.filter((service) => ["online", "idle", "disabled"].includes(service.status)).length;
-    $("#service-count").textContent = `${healthy}/${services.length} 利用可`;
+    $("#service-count").textContent = `${services.length}件`;
     $("#service-list").innerHTML = services.map((service) => `<div class="service-row">
         <i class="status-dot ${escapeHtml(service.status)}"></i>
         <div class="service-name"><strong>${escapeHtml(serviceNames[service.id] || service.label)}</strong><span>${escapeHtml(statusLabels[service.status] || service.status)}</span></div>
@@ -137,17 +138,10 @@ function renderServices(snapshot) {
     </div>`).join("");
 }
 
-function activityGlyph(item) {
-    if (item.status === "error" || item.status === "offline") return "!";
-    if (item.direction === "inbound") return "↓";
-    if (item.direction === "outbound") return "↑";
-    if (item.category === "control") return "◫";
-    return "•";
-}
-
 function activityHtml(item, compact = false) {
     const payload = item.payload == null ? "" : `<details class="json-details"><summary>JSONペイロードを表示</summary><pre>${escapeHtml(JSON.stringify(item.payload, null, 2))}</pre></details>`;
     const direction = item.direction === "inbound" ? "受信" : item.direction === "outbound" ? "送信" : "";
+    const issue = ["error", "offline", "degraded"].includes(item.status) ? `<span class="error">${statusLabels[item.status]}</span>` : "";
     const sourceLinks = (item.sources || []).map(({ url, title }) => {
         if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return "";
         return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(title)}</a>`;
@@ -159,8 +153,7 @@ function activityHtml(item, compact = false) {
         ${Number.isFinite(item.durationMs) ? `<span>${item.durationMs} ms</span>` : ""}
     </div>`;
     return `<article class="activity-item ${escapeHtml(item.status)}" data-direction="${escapeHtml(item.direction || "")}" data-status="${escapeHtml(item.status)}">
-        <span class="activity-glyph" aria-hidden="true">${activityGlyph(item)}</span>
-        <div class="activity-main"><div class="activity-title"><strong>${escapeHtml(item.title)}</strong>${direction ? `<span class="direction">${direction}</span>` : ""}</div><p class="activity-summary">${escapeHtml(item.summary || "詳細情報なし")}</p>${citations}${meta}</div>
+        <div class="activity-main"><div class="activity-title">${issue}<strong>${escapeHtml(item.title)}</strong>${direction ? `<span class="direction">${direction}</span>` : ""}</div><p class="activity-summary">${escapeHtml(item.summary || "詳細情報なし")}</p>${citations}${meta}</div>
         <time class="activity-time" datetime="${escapeHtml(item.timestamp)}">${formatRelative(item.timestamp)}</time>
         ${compact ? "" : payload}
     </article>`;
@@ -221,6 +214,25 @@ function renderCognition(snapshot) {
     const world = behavior.world || {};
     const drives = behavior.drives || {};
     const needs = drives.needs || {};
+    const imu = behavior.state?.imu;
+    const sample = imu?.status === "known" ? imu.value : null;
+    const missing = imu?.status === "stale" ? "期限切れ" : "未取得";
+    const number = (v, digits, unit) => Number.isFinite(v) ? v.toFixed(digits) + unit : "—";
+    const xyz = (v, unit) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)
+        ? v.map(x => x.toFixed(2)).join(" / ") + unit : "—";
+    $("#body-measures").innerHTML = sample ? `
+        <div><dt>傾斜角 / 取得周波数</dt><dd>${sample.confirmed ? number(sample.tilt_deg,0,"°") : "基準未確認"} / ${number(sample.hz,0," Hz")}</dd></div>
+        <div><dt>重力 XYZ</dt><dd>${xyz(sample.gravity," m/s²")}</dd></div>
+        <div><dt>線形加速度 XYZ</dt><dd>${xyz(sample.linear_acceleration," m/s²")}</dd></div>
+        <div><dt>角速度 XYZ</dt><dd>${xyz(sample.angular_velocity," rad/s")}</dd></div>
+        <div><dt>角速度実効値</dt><dd>${number(sample.angular_rms,3," rad/s")}</dd></div>
+        <div><dt>校正（0〜3）</dt><dd>加速度 ${number(sample.calibration?.accel,0,"")} ／ ジャイロ ${number(sample.calibration?.gyro,0,"")}</dd></div>
+        <div><dt>加速度実効値（全件）</dt><dd>${number(sample.acceleration_rms,3," m/s²")}</dd></div>
+        <div><dt>加速度実効値（整合分）</dt><dd>${number(sample.consistent_rms,3," m/s²")}</dd></div>
+        <div><dt>加速度の整合率（約0.5秒）</dt><dd>${Number.isFinite(sample.consistent_ratio) ? number(100*sample.consistent_ratio,1,"%") : "—"}</dd></div>`
+        : `<div><dt>IMU</dt><dd>${missing}</dd></div>`;
+    const poses = { upright:"通常", tilted:"傾斜", severe:"大きな傾斜", inverted:"倒立" };
+    const motions = { quiet:"静穏", moving:"運動中", shaking:"強い揺れ" };
     const social = snapshot.social || {};
     const gate = snapshot.actionGate || {};
     const persistence = snapshot.persistence || {};
@@ -233,25 +245,30 @@ function renderCognition(snapshot) {
     $("#cognition-revision").textContent = Number.isFinite(stateRevision) ? `revision ${stateRevision}` : "revision --";
     $("#cognition-grid").innerHTML = `
         <article class="panel cognition-card">
-            <div class="panel-head"><div><p class="eyebrow">WORLD MODEL</p><h2>世界モデル</h2></div></div>
+            <div class="panel-head"><h3>世界モデル</h3></div>
             <dl class="fact-list">
                 <div><dt>在室</dt><dd>${escapeHtml(factValue(world.room?.is_occupied))}</dd></div>
                 <div><dt>温熱環境</dt><dd>${escapeHtml(factValue(world.environment?.thermal_condition, { comfortable: "快適", warm: "暖かい", hot: "暑い", cold: "寒い" }))}</dd></div>
                 <div><dt>照明環境</dt><dd>${escapeHtml(factValue(world.environment?.lighting_condition, { dark: "暗い", normal: "標準", bright: "明るい" }))}</dd></div>
+                <div><dt>自己身体の姿勢・動き</dt><dd>${sample && world.body ? escapeHtml((sample.confirmed ? poses[world.body.posture] || "判定中" : "基準未確認") + " / " + (motions[world.body.motion] || "判定中")) : missing}</dd></div>
                 <div><dt>会話音声</dt><dd>${escapeHtml(factValue(world.activity?.someone_is_talking))}</dd></div>
             </dl>
         </article>
         <article class="panel cognition-card">
-            <div class="panel-head"><div><p class="eyebrow">FUNCTIONAL NEEDS</p><h2>欲求・恒常性</h2></div></div>
+            <div class="panel-head"><h3>人工生理・欲求</h3></div>
             <div class="drive-list">
                 <div><span>温熱快適性</span>${meter(needs.thermal_comfort)}</div>
                 <div><span>社会的接触</span>${meter(needs.social_contact)}</div>
+                <div><span>安定化欲求</span>${meter(needs.physical_stability_need)}</div>
+                <div><span>動揺負荷</span>${meter(needs.motion_load)}</div>
                 <div><span>感覚休息</span>${meter(needs.sensory_rest)}</div>
             </div>
-            <p class="card-note">外部の生理信号 ${Object.keys(drives.external || {}).length}件 · 高優先欲求 ${(drives.dominant || []).length}件</p>
+            <p class="card-note">外部入力による人工生理状態 ${Object.keys(drives.external || {}).length}件 · 高優先欲求 ${(drives.dominant || []).length}件</p>
+            <div class="drive-list">${Object.entries(drives.external || {}).map(([name, signal]) =>
+                `<div><span>${escapeHtml(name)}</span>${meter(signal.level)}</div>`).join("")}</div>
         </article>
         <article class="panel cognition-card">
-            <div class="panel-head"><div><p class="eyebrow">SOCIAL STATE</p><h2>社会状態</h2></div></div>
+            <div class="panel-head"><h3>社会状態</h3></div>
             <dl class="fact-list">
                 <div><dt>現在見えている人</dt><dd>${visiblePeople.length}人</dd></div>
                 <div><dt>関係</dt><dd>${(social.relationships || []).length}件</dd></div>
@@ -261,8 +278,10 @@ function renderCognition(snapshot) {
             </dl>
         </article>
         <article class="panel cognition-card">
-            <div class="panel-head"><div><p class="eyebrow">ACTION LOOP</p><h2>行動ゲート</h2></div><span class="status-pill ${gate.enabled === false ? "disabled" : "online"}">${gate.enabled === false ? "無効" : "有効"}</span></div>
+            <div class="panel-head"><h3>行動選択・実行</h3><span class="status-pill ${gate.enabled === false ? "disabled" : "online"}">行動ゲート ${gate.enabled === false ? "無効" : "有効"}</span></div>
             <dl class="fact-list">
+                <div><dt>判断待ちの提案</dt><dd>${(behavior.pending_proposals || []).length}件</dd></div>
+                ${(behavior.pending_proposals || []).map(p => `<div><dt>${escapeHtml(p.reason)}</dt><dd>優先度 ${escapeHtml(p.priority)}</dd></div>`).join("")}
                 <div><dt>実行待ち意図</dt><dd>${pendingIntentions.length}件</dd></div>
                 <div><dt>直近の結果</dt><dd>${escapeHtml(latestOutcome ? `${latestOutcome.action_type}: ${latestOutcome.status}` : "未実行")}</dd></div>
                 <div><dt>復元イベント</dt><dd>${persistence.loaded || 0}件</dd></div>
@@ -271,9 +290,32 @@ function renderCognition(snapshot) {
         </article>`;
 }
 
+function renderSleep(sleep) {
+    if (!sleep) return;
+    const asleep = sleep.state === "sleeping";
+    const live = state.snapshot?.capabilities?.live;
+    if (live) live.sleeping = asleep;
+    if (liveClient) liveClient.config.sleeping = asleep;
+    $("#wake-button").hidden = !asleep;
+    let label = asleep ? "睡眠中 · 起床 " + sleep.wakeTime : "覚醒中 · 入眠 " + sleep.bedtime;
+    if (sleep.until) {
+        const time = new Date(sleep.until).toLocaleTimeString("ja-JP", {
+            timeZone: sleep.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+        });
+        label = "一時覚醒中 · " + time + "まで（残り" + Math.max(0, Math.ceil((sleep.until - Date.now()) / 60000)) + "分）";
+    }
+    $("#sleep-status").textContent = label + " · 固定時刻";
+}
+
+$("#wake-button").addEventListener("click", async (event) => {
+    try { renderSleep(await postJson("/api/behavior/wake", {}, event.currentTarget)); }
+    catch (error) { showToast("一時覚醒に失敗しました", error.message, true); }
+});
+
 function render(snapshot) {
     state.snapshot = snapshot;
-    renderHero(snapshot);
+    renderSleep(snapshot.behavior?.sleep);
+    renderSystemStatus(snapshot);
     renderSensors(snapshot);
     renderCoughDetection(snapshot);
     renderDeepSort(snapshot);
@@ -291,11 +333,14 @@ function renderCoughDetection(snapshot) {
     const toggle = $("#cough-enabled");
     toggle.disabled = !cough || coughSaving;
     toggle.checked = cough?.enabled === true;
-    $("#cough-switch-label").textContent = cough?.enabled ? "ON" : "OFF";
     const bridge = cough?.bridge;
-    $("#cough-status").textContent = !cough?.enabled ? "停止中 · マイクを使用しません"
+    $("#cough-switch-label").textContent = !cough ? "不明" : !cough.enabled ? "OFF"
+        : bridge?.status === "error" ? "エラー" : bridge?.status === "running" ? "稼働中" : "起動中";
+    $("#cough-status").textContent = !cough ? "状態を取得しています"
+        : !cough.enabled ? "停止中 · マイクを使用しません"
         : bridge?.status === "error" ? `検出プロセスのエラー: ${bridge.error || "起動を確認してください"}`
-        : bridge?.status === "running" ? "咳検出プロセス稼働中 · 初回はモデルの読み込みに時間がかかります"
+        : bridge?.status === "running" ? "起動完了 · マイク入力と初回の推論を確認しました"
+        : bridge?.status === "starting" ? "起動中 · モデルを読み込み、初回の音声推論を待っています"
         : cough?.managedProcess ? "咳検出を起動しています"
         : "外部の咳検出プロセスを待っています";
     $("#cough-last-detected").textContent = cough?.lastDetectedAt
@@ -307,13 +352,15 @@ function bindCoughDetection() {
     $("#cough-enabled").addEventListener("change", async (event) => {
         const enabled = event.target.checked;
         coughSaving = true;
+        const previous = state.snapshot.coughDetection;
+        $("#cough-switch-label").textContent = enabled ? "起動中" : "停止中";
         event.target.disabled = true;
         try {
             const response = await fetch(state.snapshot.capabilities.coughDetectionEndpoint, { method: "POST",
                 headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }) });
             const result = await response.json();
             if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
-            state.snapshot.coughDetection = result;
+            if (state.snapshot.coughDetection === previous) state.snapshot.coughDetection = result;
             showToast(enabled ? "咳検出をONにしました" : "咳検出をOFFにしました",
                 enabled ? "咳検出を開始します" : "咳検出を停止します");
         } catch (error) {
@@ -330,7 +377,7 @@ const localConsole = ["localhost", "127.0.0.1", "[::1]"].includes(window.locatio
 const deepSortStatusLabels = {
     stopped: "停止中",
     starting: "DeepSORT を起動しています",
-    running: "DeepSORT プロセス稼働中 · モデル読み込み中も含みます",
+    running: "起動中 · カメラの初回フレーム処理を待っています",
     stopping: "DeepSORT を停止しています",
 };
 
@@ -339,8 +386,10 @@ function renderDeepSort(snapshot) {
     const toggle = $("#deepsort-enabled");
     toggle.disabled = !deepSort || deepSortSaving || !localConsole;
     toggle.checked = deepSort?.enabled === true;
-    $("#deepsort-switch-label").textContent = deepSort?.enabled ? "ON" : "OFF";
+    $("#deepsort-switch-label").textContent = !deepSort ? "不明" : deepSort.error ? "エラー"
+        : !deepSort.enabled ? "OFF" : deepSort.ready ? "稼働中" : "起動中";
     $("#deepsort-status").textContent = !localConsole ? "起動・停止はカーネルと同じPCのコンソールで行ってください"
+        : deepSort?.ready ? "起動完了 · カメラの初回フレーム処理を確認しました"
         : deepSort?.error ?? deepSortStatusLabels[deepSort?.status] ?? "状態を取得しています";
 }
 
@@ -349,6 +398,7 @@ function bindDeepSort() {
     toggle.addEventListener("change", async () => {
         const previous = state.snapshot.deepSort;
         deepSortSaving = true;
+        $("#deepsort-switch-label").textContent = toggle.checked ? "起動中" : "停止中";
         toggle.disabled = true;
         try {
             const response = await fetch(state.snapshot.capabilities.deepSortEndpoint, { method: "POST",
@@ -367,7 +417,7 @@ function bindDeepSort() {
 
 async function fetchSnapshot({ quiet = false } = {}) {
     const button = $("#refresh-button");
-    if (!quiet) button.classList.add("spinning");
+    if (!quiet) button.setAttribute("aria-busy", "true");
     try {
         const response = await fetch("/api/dashboard/status", { cache: "no-store" });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -375,7 +425,7 @@ async function fetchSnapshot({ quiet = false } = {}) {
     } catch (error) {
         if (!quiet) showToast("更新できませんでした", error.message, true);
     } finally {
-        setTimeout(() => button.classList.remove("spinning"), 500);
+        if (!quiet) button.removeAttribute("aria-busy");
     }
 }
 
@@ -386,10 +436,11 @@ function connectEventStream() {
 
     stream.addEventListener("open", () => {
         state.streamConnected = true;
-        streamLabel.textContent = "ライブ接続";
-        liveDot.classList.remove("offline");
+        streamLabel.textContent = "接続済み";
+        liveDot.className = "live-dot online";
     });
     stream.addEventListener("snapshot", (event) => render(JSON.parse(event.data)));
+    stream.addEventListener("sleep", (event) => renderSleep(JSON.parse(event.data)));
     stream.addEventListener("activity", (event) => {
         if (!state.snapshot) return;
         state.snapshot.activity.unshift(JSON.parse(event.data));
@@ -402,8 +453,13 @@ function connectEventStream() {
         const index = state.snapshot.services.findIndex((item) => item.id === service.id);
         if (index >= 0) state.snapshot.services[index] = service;
         state.snapshot.generatedAt = new Date().toISOString();
-        renderHero(state.snapshot);
+        renderSystemStatus(state.snapshot);
         renderServices(state.snapshot);
+    });
+    stream.addEventListener("behavior", (event) => {
+        if (!state.snapshot) return;
+        state.snapshot.behavior = JSON.parse(event.data);
+        renderCognition(state.snapshot);
     });
     stream.addEventListener("sensors", (event) => {
         if (!state.snapshot) return;
@@ -412,7 +468,14 @@ function connectEventStream() {
     });
     stream.addEventListener("cough_detection", (event) => {
         if (!state.snapshot) return;
-        state.snapshot.coughDetection = JSON.parse(event.data);
+        const next = JSON.parse(event.data);
+        if (liveClient?.active && next.acceptedCount > (state.snapshot.coughDetection?.acceptedCount ?? next.acceptedCount)) {
+            const transcript = $("#live-transcript");
+            transcript.dataset.role = "sensor";
+            transcript.textContent = (transcript.textContent + "\nBEATs: あなたの咳を検出\n").slice(-6000);
+            transcript.scrollTop = transcript.scrollHeight;
+        }
+        state.snapshot.coughDetection = next;
         renderCoughDetection(state.snapshot);
     });
     stream.addEventListener("deepsort", (event) => {
@@ -423,7 +486,7 @@ function connectEventStream() {
     stream.onerror = () => {
         state.streamConnected = false;
         streamLabel.textContent = "再接続中";
-        liveDot.classList.add("offline");
+        liveDot.className = "live-dot offline";
     };
 }
 
@@ -460,18 +523,18 @@ function renderLiveAvailability(snapshot) {
     if (!live?.enabled) return;
     if (liveClient) Object.assign(liveClient.config, live);
     $("#live-start").disabled = !live.ready || Boolean(liveClient?.active || liveClient?.starting || liveClient?.closing || liveClient?.owner);
-    if (!live.ready) $("#live-status").textContent = "サーバーに OPENAI_API_KEY を設定してください";
+    if (!live.ready) $("#live-status").textContent = `サーバーに ${live.keyName ?? "OPENAI_API_KEY"} を設定してください`;
 }
 
 function bindLive() {
-    liveClient = new LiveBrowserClient({
+    const options = {
         config: { iceTimeoutMs: state.snapshot?.capabilities?.live?.iceTimeoutMs ?? 10000 },
         onSilenceWarning: ({ silentSeconds, soundPlayed }) => {
             const message = `${silentSeconds}秒間音声がありません。Live は接続中です。使い終わったら「会話終了」を押してください。`;
             showToast("Live の切断し忘れ確認", message, true);
             $("#live-status").textContent = message;
             console.warn("[Live silence]", message, { soundPlayed });
-            if (!soundPlayed) {
+            if (!soundPlayed && !liveClient?.config.sleeping) {
                 $("#live-audio-resume").hidden = false;
                 $("#live-status").textContent += " 警告音を有効にするには「音声再生を許可」を押してください。";
             }
@@ -484,18 +547,25 @@ function bindLive() {
         },
         onTranscript: (role, delta) => {
             const transcript = $("#live-transcript");
-            const prefix = transcript.dataset.role === role ? "" : `\n${role === "user" ? "あなた" : "心海"}: `;
+            const prefix = transcript.dataset.role === role ? "" : `\n${role === "user" ? "あなた" : "ことね"}: `;
             transcript.dataset.role = role;
             transcript.textContent = (transcript.textContent + prefix + delta).slice(-6000);
             transcript.scrollTop = transcript.scrollHeight;
         },
+    };
+    $("#live-start").addEventListener("click", () => {
+        const live = state.snapshot?.capabilities?.live;
+        if (!live?.ready) return;
+        const Client = live.provider === "elevenlabs" ? ElevenBrowserClient : LiveBrowserClient;
+        if (!(liveClient instanceof Client)) {
+            if (liveClient?.active || liveClient?.starting || liveClient?.owner) return;
+            liveClient = new Client({ ...options, config: { ...live } });
+        }
+        liveClient.start().catch((error) => showToast("会話を開始できません", error.message, true));
     });
-    $("#live-start").addEventListener("click", () => liveClient.start().catch((error) => {
-        showToast("Live を開始できません", error.message, true);
-    }));
-    $("#live-stop").addEventListener("click", () => liveClient.stop());
-    $("#live-audio-resume").addEventListener("click", () => liveClient.resumeAudio());
-    window.addEventListener("pagehide", () => liveClient.pageHide());
+    $("#live-stop").addEventListener("click", () => liveClient?.stop());
+    $("#live-audio-resume").addEventListener("click", () => liveClient?.resumeAudio());
+    window.addEventListener("pagehide", () => liveClient?.pageHide());
 }
 
 function bindForms() {
@@ -556,16 +626,21 @@ function bindForms() {
 function bindNavigation() {
     const links = $$(".nav-link");
     const sections = links.map((link) => $(link.getAttribute("href")));
-    const observer = new IntersectionObserver((entries) => {
-        const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-        if (!visible) return;
-        links.forEach((link) => link.classList.toggle("active", link.getAttribute("href") === `#${visible.target.id}`));
-    }, { rootMargin: "-20% 0px -65%", threshold: [0, .2, .5] });
-    sections.forEach((section) => section && observer.observe(section));
+    const nav = $(".navigation");
+    function updateCurrentSection() {
+        const top = Math.max(0, nav.getBoundingClientRect().bottom) + 48;
+        const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+        const index = atEnd ? links.length - 1 : sections.findLastIndex((section) => section.getBoundingClientRect().top <= top);
+        const current = links[Math.max(0, index)];
+        if (current.hasAttribute("aria-current")) return;
+        links.forEach((link) => link.removeAttribute("aria-current"));
+        current.setAttribute("aria-current", "location");
+    }
+    window.addEventListener("scroll", updateCurrentSection, { passive: true });
+    new ResizeObserver(updateCurrentSection).observe($("main"));
 
     $$(".filter").forEach((button) => button.addEventListener("click", () => {
-        $$(".filter").forEach((item) => item.classList.remove("active"));
-        button.classList.add("active");
+        $$(".filter").forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
         state.filter = button.dataset.filter;
         if (state.snapshot) renderActivity(state.snapshot);
     }));
@@ -614,7 +689,7 @@ async function refreshMemory() {
     } catch (error) { target.textContent = `記憶を取得できません: ${error.message}`; }
 }
 
-window.kokomi = {
+window.alice = {
     memory: async (options) => { const records = await listLongTermMemory(options); console.table(records); return records; },
     liveDiagnostics: () => liveClient?.diagnostics(),
 };

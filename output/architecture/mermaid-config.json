@@ -1,0 +1,24 @@
+{
+  "theme": "base",
+  "layout": "dagre",
+  "fontFamily": "Yu Gothic, Meiryo, sans-serif",
+  "themeVariables": {
+    "fontFamily": "Yu Gothic, Meiryo, sans-serif",
+    "fontSize": "16px",
+    "lineColor": "#64748b",
+    "clusterBkg": "#fafbfe",
+    "clusterBorder": "#cbd5e1",
+    "primaryTextColor": "#1e293b",
+    "edgeLabelBackground": "#ffffff",
+    "background": "#ffffff"
+  },
+  "flowchart": {
+    "htmlLabels": false,
+    "wrappingWidth": 360,
+    "curve": "linear",
+    "nodeSpacing": 30,
+    "rankSpacing": 58,
+    "padding": 16,
+    "useMaxWidth": false
+  }
+}

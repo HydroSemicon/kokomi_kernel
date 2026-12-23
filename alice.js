@@ -1,5 +1,6 @@
 import { BskyAgent } from "@atproto/api";
 import express from "express";
+import { rateLimit } from "express-rate-limit";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -1314,12 +1315,22 @@ const kernelServer = app.listen(config.server.port, () => {
 if (ELEVEN_ENABLED) mountElevenMedia(kernelServer, { service: liveService, config: config.live });
 
 // Fixed SDK files only: no general node_modules directory is exposed.
+const elevenAssetLimit = rateLimit({
+    windowMs: 60_000,
+    limit: 60,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+});
 for (const [name, relative] of Object.entries({
     "client.js": "@elevenlabs/client/dist/lib.iife.js",
     "rawAudioProcessor.js": "@elevenlabs/client/worklets/rawAudioProcessor.js",
     "audioConcatProcessor.js": "@elevenlabs/client/worklets/audioConcatProcessor.js",
     "libsamplerate.worklet.js": "@alexanderolsen/libsamplerate-js/dist/libsamplerate.worklet.js",
-})) app.get(`/vendor/eleven/${name}`, (_req, res) => res.sendFile(relative, { root: path.join(repositoryDirectory, "node_modules") }));
+})) {
+    app.get(`/vendor/eleven/${name}`, elevenAssetLimit, (_req, res) => {
+        res.sendFile(relative, { root: path.join(repositoryDirectory, "node_modules") });
+    });
+}
 
 let shuttingDown = false;
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, async () => {

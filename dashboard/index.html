@@ -13,6 +13,8 @@
         <div class="container header-row">
             <h1>Alice Kernel <span>運用コンソール</span></h1>
             <div class="header-actions">
+                <span id="sleep-status" role="status">睡眠状態を確認中</span>
+                <button type="button" class="button" id="wake-button" hidden>起こす（30分）</button>
                 <span class="connection" role="status"><i class="live-dot" aria-hidden="true"></i>監視<span id="stream-status">接続中</span></span>
                 <span class="clock"><span id="clock-date">----/--/--</span> <strong id="clock-time">--:--:--</strong></span>
                 <button id="refresh-button" class="button small" type="button">最新情報に更新</button>

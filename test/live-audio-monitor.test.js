@@ -2,6 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { LiveAudioMonitor } from "../dashboard/live-audio-monitor.js";
 
+test("sleep silences only the alarm and waking restores it", t => {
+    const f = fixture(t);
+    f.monitor.config.sleeping = true;
+    f.setNow(60000);
+    f.monitor.checkSilence();
+    assert.equal(f.warnings.length, 1);
+    assert.equal(f.played(), 0);
+    f.monitor.config.sleeping = false;
+    f.setNow(120000);
+    f.monitor.checkSilence();
+    assert.equal(f.played(), 1);
+});
+
 function fixture(t, { sound = true } = {}) {
     let now = 0;
     let played = 0;

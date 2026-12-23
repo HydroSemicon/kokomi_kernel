@@ -47,6 +47,7 @@
     },
 
     "behavior": {
+        "sleep": { "timeZone": "Asia/Tokyo", "bedtime": "23:00", "wakeTime": "07:00" },
         "freshness": {
             "environment_ms": 15000,
             "brightness_ms": 15000,

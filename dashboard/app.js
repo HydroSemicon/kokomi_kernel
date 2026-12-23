@@ -290,8 +290,31 @@ function renderCognition(snapshot) {
         </article>`;
 }
 
+function renderSleep(sleep) {
+    if (!sleep) return;
+    const asleep = sleep.state === "sleeping";
+    const live = state.snapshot?.capabilities?.live;
+    if (live) live.sleeping = asleep;
+    if (liveClient) liveClient.config.sleeping = asleep;
+    $("#wake-button").hidden = !asleep;
+    let label = asleep ? "睡眠中 · 起床 " + sleep.wakeTime : "覚醒中 · 入眠 " + sleep.bedtime;
+    if (sleep.until) {
+        const time = new Date(sleep.until).toLocaleTimeString("ja-JP", {
+            timeZone: sleep.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+        });
+        label = "一時覚醒中 · " + time + "まで（残り" + Math.max(0, Math.ceil((sleep.until - Date.now()) / 60000)) + "分）";
+    }
+    $("#sleep-status").textContent = label + " · 固定時刻";
+}
+
+$("#wake-button").addEventListener("click", async (event) => {
+    try { renderSleep(await postJson("/api/behavior/wake", {}, event.currentTarget)); }
+    catch (error) { showToast("一時覚醒に失敗しました", error.message, true); }
+});
+
 function render(snapshot) {
     state.snapshot = snapshot;
+    renderSleep(snapshot.behavior?.sleep);
     renderSystemStatus(snapshot);
     renderSensors(snapshot);
     renderCoughDetection(snapshot);
@@ -417,6 +440,7 @@ function connectEventStream() {
         liveDot.className = "live-dot online";
     });
     stream.addEventListener("snapshot", (event) => render(JSON.parse(event.data)));
+    stream.addEventListener("sleep", (event) => renderSleep(JSON.parse(event.data)));
     stream.addEventListener("activity", (event) => {
         if (!state.snapshot) return;
         state.snapshot.activity.unshift(JSON.parse(event.data));
@@ -510,7 +534,7 @@ function bindLive() {
             showToast("Live の切断し忘れ確認", message, true);
             $("#live-status").textContent = message;
             console.warn("[Live silence]", message, { soundPlayed });
-            if (!soundPlayed) {
+            if (!soundPlayed && !liveClient?.config.sleeping) {
                 $("#live-audio-resume").hidden = false;
                 $("#live-status").textContent += " 警告音を有効にするには「音声再生を許可」を押してください。";
             }

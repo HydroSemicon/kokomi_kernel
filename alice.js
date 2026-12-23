@@ -6,7 +6,8 @@ import path from "path";
 import { fileURLToPath } from "url";
 import "dotenv/config";
 import { BehaviorArchitecture } from "./src/behavior/index.js";
-import { observationSearchText } from "./src/behavior/observation.js";
+import { SleepController, fixedSchedule } from "./src/behavior/sleep.js";
+import { createObservation, observationSearchText } from "./src/behavior/observation.js";
 import { hasEnvironmentReading } from "./src/behavior/environment-text.js";
 import { MemoryStore } from "./src/memory/memory-store.js";
 import { normalizeExistingMemories } from "./src/memory/normalize-existing.js";
@@ -130,7 +131,7 @@ const processedVisionEventIds = new Set();
 
 async function ingestObservation(input, { forcePersist = false, persist = true } = {}) {
     await runtimeReady;
-    const result = behaviorArchitecture.observe(input);
+    const result = behaviorArchitecture.observe(input, { generateProposals: !sleeping() });
     socialStore.observe(result.observation);
     if (persist) await eventStore.append(result.observation, { force: forcePersist });
     broadcastDashboard("behavior", dashboardBehaviorSnapshot());
@@ -145,7 +146,7 @@ async function buildCognitiveContext(input, { consumeProposals = true, minimumPr
     const memories = memoryStore.retrieve(observationSearchText(observation), {
         limit: config.memory.retrievalLimit,
     });
-    return behaviorArchitecture.composeContext(observation, {
+    const context = behaviorArchitecture.composeContext(observation, {
         memories,
         social: socialStore.context(),
         actionGate: actionGate.snapshot(),
@@ -153,11 +154,19 @@ async function buildCognitiveContext(input, { consumeProposals = true, minimumPr
         leaseProposals: consumeProposals,
         minimumProposalPriority,
     });
+    context.state.sleep = sleep.snapshot().state;
+    return context;
 }
 
 async function submitObservation(input, options) {
+    // These are unsolicited sensor, outcome and spontaneous events. User turns enter separately.
+    if (sleeping()) {
+        await ingestObservation(input, { forcePersist: true });
+        return null;
+    }
+    const epoch = sleep.epoch;
     const context = await buildCognitiveContext(input, options);
-    await dispatchCognitiveContext(context);
+    await dispatchCognitiveContext(context, { valid: () => !sleeping() && epoch === sleep.epoch });
     return context;
 }
 
@@ -196,16 +205,36 @@ const monitorCapabilities = consoleMonitorCapabilities({ vision: config.vision, 
 const dashboardClients = new Set();
 const recentActivity = [];
 let activitySequence = 0;
+const sleep = new SleepController(fixedSchedule(config.behavior.sleep), {
+    onChange(value, reason) {
+        const title = value.until ? "一時覚醒" : value.state === "sleeping" ? "入眠" : "起床";
+        if (value.state === "sleeping") behaviorArchitecture.clearProposals();
+        recordActivity({ category: "behavior", service: "kernel", title, summary: reason });
+        broadcastDashboard("sleep", value);
+        const change = createObservation({ type: "internal.sleep_changed", source: "kernel",
+            payload: { ...value, reason } });
+        runtimeReady.then(() => eventStore.append(change, { force: true }))
+            .catch(error => console.error("Sleep transition log failed:", error.message));
+        // Avoid re-entering sync when it was the first caller to observe a boundary.
+        queueMicrotask(() => liveService?.sync());
+    },
+});
+function sleeping() { return sleep.snapshot().state === "sleeping"; }
+sleep.snapshot();
+setInterval(() => sleep.snapshot(), 1000).unref();
+
 let managedCoughBridge;
 const coughService = new CoughDetectionService({
     config: config.coughDetection,
+    canReact: () => !sleeping(),
     storagePath: path.resolve(repositoryDirectory, config.coughDetection?.storagePath
         ?? path.join(path.dirname(config.persistence.eventLogPath), "cough-settings.json")),
     hasObservation: (id) => eventStore.has(id),
     observe: async (input, { forward, valid }) => {
         if (forward) {
+            const epoch = sleep.epoch;
             const context = await buildCognitiveContext(input, { consumeProposals: false });
-            await dispatchCognitiveContext(context, { valid });
+            await dispatchCognitiveContext(context, { valid: () => !sleeping() && epoch === sleep.epoch && valid() });
         } else await ingestObservation(input, { forcePersist: true });
     },
     onChange: (state) => {
@@ -337,7 +366,7 @@ function markEndpointRequest(route, statusCode, durationMs, payload) {
 }
 
 function dashboardBehaviorSnapshot() {
-    return behaviorArchitecture.snapshot();
+    return { sleep: sleep.snapshot(), ...behaviorArchitecture.snapshot() };
 }
 
 function publicSensorState() {
@@ -403,7 +432,7 @@ function publicDashboardState() {
 }
 
 function liveBodyContext() {
-    return bodyContext(behaviorArchitecture.snapshot(), config.live);
+    return bodyContext(dashboardBehaviorSnapshot(), config.live);
 }
 
 const ConversationService = ELEVEN_ENABLED ? ElevenSessionService : LiveSessionService;
@@ -1212,9 +1241,9 @@ app.post(config.routes.audioClassification, async (req, res) => {
         payload: { label: event.label.trim(), level: event.level ?? null },
     };
     try {
-        if (config.audio.forwardToLlm) await submitObservation(input);
-        else await ingestObservation(input);
-        return res.json({ status: "OK", forwarded_to_llm: config.audio.forwardToLlm });
+        const forwarded = config.audio.forwardToLlm && Boolean(await submitObservation(input));
+        if (!config.audio.forwardToLlm) await ingestObservation(input);
+        return res.json({ status: "OK", forwarded_to_llm: forwarded });
     } catch (error) {
         return res.status(503).json({ error: error.message });
     }
@@ -1243,9 +1272,16 @@ app.post(config.routes.internalState, async (req, res) => {
     }
 });
 
+app.post("/api/behavior/wake", (req, res) => {
+    if (!req.is("application/json") || (req.headers.origin && !config.live.allowedOrigins.includes(req.headers.origin))) {
+        return res.sendStatus(403);
+    }
+    res.json(sleep.wake());
+});
+
 app.get(config.routes.behaviorState, (req, res) => {
     res.set("Cache-Control", "no-store");
-    res.json(behaviorArchitecture.snapshot());
+    res.json(dashboardBehaviorSnapshot());
 });
 
 const spontaneousConfig = config.behavior.spontaneous;
@@ -1256,7 +1292,7 @@ let retryAfter = 0;
 
 function spontaneousAllowed(context) {
     const snapshot = behaviorArchitecture.snapshot();
-    if (liveService.canRemark?.() === false) return false;
+    if (sleeping() || liveService.canRemark?.() === false) return false;
     if (!actionGate.evaluateSpeech({ trigger: { type: "system.spontaneous_tick" },
         world: { room_occupied: snapshot.world.room.is_occupied.value } }).allowed) return false;
     return !context || Boolean(context.behavior_proposals?.length &&
@@ -1279,13 +1315,14 @@ async function runSpontaneousBehaviorTick() {
     const minimumProposalPriority = spontaneousConfig.minimum_priority;
     if (!behaviorArchitecture.peekPendingProposals().some(p => p.priority >= minimumProposalPriority)) return null;
     reviewing = true;
+    const epoch = sleep.epoch;
     try {
         const context = await buildCognitiveContext({
             type: "system.spontaneous_tick", source: "kernel", payload: { reason: "pending_behavior_proposal" },
         }, { minimumProposalPriority });
         if (!context.behavior_proposals?.length) return null;
         await dispatchCognitiveContext(context, {
-            waitForResult: true,
+            waitForResult: true, valid: () => !sleeping() && epoch === sleep.epoch,
         });
         return context;
     } catch (error) {
@@ -1419,7 +1456,7 @@ if (autoReview) {
     for (const [mode, interval] of [["periodic", spontaneousConfig.interval_ms],
         ["social", spontaneousConfig.social_interval_ms ?? 30000]]) {
         setInterval(() => {
-            if (!responsesBackend.apiKey) return;
+            if (sleeping() || !responsesBackend.apiKey) return;
             const proposals = behaviorArchitecture.evaluatePeriodic({ [mode]: true });
             if (proposals.length) {
                 requestSpontaneousReview();

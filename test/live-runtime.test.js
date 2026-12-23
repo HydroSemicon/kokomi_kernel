@@ -52,6 +52,9 @@ async function startKernel(t, { key = "", route = null, configure = () => {}, on
     config.live.socketBaseUrl = deviceUrl.replace("http:", "ws:");
     config.vision.snapshotUrl = `${deviceUrl}/snapshot`;
     config.actions.ledChange.endpointUrl = `${deviceUrl}/led`;
+    const hour = new Date().getUTCHours();
+    const at = offset => String((hour + offset + 24) % 24).padStart(2, "0") + ":00";
+    config.behavior.sleep = { timeZone: "UTC", bedtime: at(8), wakeTime: at(-8) };
     await configure(config, folder);
     const configPath = path.join(folder, "config.json");
     await fs.writeFile(configPath, JSON.stringify(config));
@@ -281,7 +284,10 @@ test("typed control uses Responses, attaches a snapshot, rejects mismatched turn
     const sent = [];
     const jpeg = Buffer.from([255, 216, 255, 217]);
     let actionCalls = 0;
-    const base = await startKernel(t, { key: "test-key", route: async (req, res) => {
+    const base = await startKernel(t, { key: "test-key", configure: config => {
+        const schedule = config.behavior.sleep;
+        [schedule.bedtime, schedule.wakeTime] = [schedule.wakeTime, schedule.bedtime];
+    }, route: async (req, res) => {
         if (req.url === "/snapshot") {
             res.setHeader("Content-Type", "image/jpeg");
             res.end(jpeg);
@@ -329,6 +335,8 @@ test("typed control uses Responses, attaches a snapshot, rejects mismatched turn
     assert.equal((await vision.json()).result, "赤いマグがあります。");
     assert.equal(sent[0].authorization, "Bearer test-key");
     assert.equal(sent[0].body.store, false);
+    assert.match(sent[0].body.instructions, /眠そう/);
+    assert.equal(JSON.parse(sent[0].body.input[0].content[0].text).state.sleep, "sleeping");
     assert.match(sent[0].body.instructions, /physical embodied AI/);
     assert.ok(sent[0].body.instructions.startsWith("Execution role: Responses backend."));
     assert.ok(sent.every(({ body }) => !Object.hasOwn(JSON.parse(body.input[0].content[0].text), "persona")));
@@ -430,7 +438,11 @@ test("BEATs HTTP cough notifications reach Responses and active Live once, with 
     const contexts = [];
     const liveEvents = [];
     const base = await startKernel(t, { key: "test-key", onLiveEvent: (event) => liveEvents.push(event),
-        configure: (config) => { config.live.stateSyncIntervalMs = 25; },
+        configure: (config) => {
+            config.live.stateSyncIntervalMs = 25;
+            const schedule = config.behavior.sleep;
+            [schedule.bedtime, schedule.wakeTime] = [schedule.wakeTime, schedule.bedtime];
+        },
         route: async (req, res) => {
             if (req.url === "/sessions") {
                 res.end(JSON.stringify({ session: { id: "live_cough_test" }, transport: { sdp: "v=0 answer" } }));
@@ -460,6 +472,15 @@ test("BEATs HTTP cough notifications reach Responses and active Live once, with 
         decision: { start_threshold: 0.99, peak_score: 0.995, frames_above_threshold: 1 } };
     assert.equal((await (await post(events, event)).json()).status, "disabled_ignored");
     await post(settings, { enabled: true });
+    const night = await (await fetch(base + "/api/dashboard/status")).json();
+    assert.equal(night.behavior.sleep.state, "sleeping");
+    const silent = await (await post(events, { ...event, event_id: "evt_night" })).json();
+    assert.equal(silent.forwarded_to_llm, false);
+    assert.equal(silent.status, "sleep_recorded");
+    assert.equal(contexts.length, 0);
+    const awake = await (await post("/api/behavior/wake", {})).json();
+    assert.equal(awake.state, "awake");
+    assert.ok(awake.until > Date.now());
     assert.equal((await (await post(events, event)).json()).status, "accepted");
     const deadline = Date.now() + 3000;
     while (!liveEvents.some((item) => item.type === "session.commentary.append" && item.content.includes("大丈夫"))
@@ -474,7 +495,10 @@ test("BEATs HTTP cough notifications reach Responses and active Live once, with 
     assert.equal((await (await post(events, { ...event, event_id: "evt_runtime_off" })).json()).status, "disabled_ignored");
     const snapshot = await (await fetch(`${base}/api/dashboard/status`)).json();
     assert.equal(snapshot.coughDetection.enabled, false);
-    assert.equal(snapshot.coughDetection.acceptedCount, 2);
+    assert.equal(snapshot.coughDetection.acceptedCount, 3);
+    const updated = () => liveEvents.some(item => item.type === "session.instructions.append" && item.content.includes("覚醒中"));
+    while (!updated() && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.ok(updated());
     assert.equal(contexts.length, 1);
     assert.equal(new Set(snapshot.endpoints.map((item) => item.route)).size, snapshot.endpoints.length);
     assert.equal(snapshot.behavior.state.perception.last_cough.status, "known");

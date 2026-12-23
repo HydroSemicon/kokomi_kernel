@@ -92,6 +92,8 @@ kbd { background: var(--soft); padding: 0 .25rem; border: 1px solid var(--line);
 .header-row { padding-block: 1rem; }
 h1 span { display: inline-block; margin-left: .75rem; padding-left: 1rem; border-left: 1px solid #999; font-size: 1.125rem; }
 .header-actions { column-gap: 1.5rem; flex-wrap: wrap; }
+#sleep-status { font-size: .875rem; font-weight: 600; }
+#wake-button[hidden] { display: none; }
 .clock, .connection { font-size: .875rem; }
 .clock strong { margin-left: .25rem; font: 700 1rem var(--mono); }
 .connection, .endpoint-status, .system-stats dd { display: flex; align-items: center; gap: .5rem; }

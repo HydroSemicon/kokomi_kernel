@@ -246,7 +246,7 @@ test("cough reaction uses the existing backend and Live delivery, cancels late r
     let started;
     const starting = new Promise((resolve) => { started = resolve; });
     let backend = async (context) => {
-        assert.match(context.response_contract, /gentle Japanese check-in/u);
+        assert.match(context.response_contract, /in your own words/u);
         return { result: "大丈夫？", actions: [], requests: [] };
     };
     const bridge = new LiveKernelBridge({ live: { session: { id: "live_test" }, deliverResult: (text) => results.push(text) },

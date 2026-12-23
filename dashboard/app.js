@@ -417,7 +417,14 @@ function connectEventStream() {
     });
     stream.addEventListener("cough_detection", (event) => {
         if (!state.snapshot) return;
-        state.snapshot.coughDetection = JSON.parse(event.data);
+        const next = JSON.parse(event.data);
+        if (liveClient?.active && next.acceptedCount > (state.snapshot.coughDetection?.acceptedCount ?? next.acceptedCount)) {
+            const transcript = $("#live-transcript");
+            transcript.dataset.role = "sensor";
+            transcript.textContent = (transcript.textContent + "\nBEATs: あなたの咳を検出\n").slice(-6000);
+            transcript.scrollTop = transcript.scrollHeight;
+        }
+        state.snapshot.coughDetection = next;
         renderCoughDetection(state.snapshot);
     });
     stream.addEventListener("deepsort", (event) => {
@@ -489,7 +496,7 @@ function bindLive() {
         },
         onTranscript: (role, delta) => {
             const transcript = $("#live-transcript");
-            const prefix = transcript.dataset.role === role ? "" : `\n${role === "user" ? "あなた" : "心海"}: `;
+            const prefix = transcript.dataset.role === role ? "" : `\n${role === "user" ? "あなた" : "ことね"}: `;
             transcript.dataset.role = role;
             transcript.textContent = (transcript.textContent + prefix + delta).slice(-6000);
             transcript.scrollTop = transcript.scrollHeight;

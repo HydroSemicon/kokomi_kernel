@@ -13,6 +13,7 @@ import { mountElevenMedia } from "../src/live/eleven-media.js";
 import { mountLiveRoutes } from "../src/live/http-routes.js";
 import { ConversationStore } from "../src/live/conversation-store.js";
 import { elevenAgentUpdate } from "../src/live/eleven-agent.js";
+import { LiveKernelBridge } from "../src/live/kernel-bridge.js";
 
 const base = JSON.parse(await fs.readFile(new URL("../config.json", import.meta.url), "utf8")).live;
 const prompt = await fs.readFile(new URL("../control_prompt.md", import.meta.url), "utf8");
@@ -95,6 +96,30 @@ async function fixture(t, { delegate, invalidAgent = false, rejectStart = false 
             return client;
         } };
 }
+
+test("a cough triggers one spoken turn without creating user evidence or reusing a command", async (t) => {
+    const f = await fixture(t);
+    const owner = await f.service.start();
+    await f.attach(owner);
+    const bridge = new LiveKernelBridge({ live: f.service });
+    await bridge.submitCoughContext({}, { valid: () => false });
+    await bridge.submitCoughContext({});
+    await waitFor(() => f.providerEvents.some(e => e.type === "user_message"));
+    const messages = f.providerEvents.filter(e => e.type === "user_message");
+    assert.equal(messages.length, 1);
+    assert.match(messages[0].text, /ユーザーが咳/u);
+    assert.doesNotMatch(messages[0].text + f.providerEvents[0].conversation_config_override.agent.prompt.prompt, /大丈夫|少し休む|ちょっと休みます/u);
+    for (const text of ["（聞き取り不能）", "（聞き取り不能）。", "[inaudible]", messages[0].text]) {
+        f.send({ type: "user_transcript", user_transcription_event: { user_transcript: text } });
+    }
+    f.send({ type: "client_tool_call", client_tool_call: { tool_call_id: "noise", tool_name: "ask_kernel", parameters: {} } });
+    f.send({ type: "agent_response", agent_response_event: { agent_response: "大丈夫？" } });
+    await waitFor(() => f.clientEvents.some(e => e.type === "agent_response"));
+    assert.equal(f.tasks.length, 0);
+    assert.equal(f.clientEvents.some(e => e.type === "user_transcript"), false);
+    assert.deepEqual(f.journal.recent(owner.session_id, 10).map(group => group.role), ["assistant"]);
+    await f.service.stop(owner.control_token);
+});
 
 test("quiet PCM retains timing, short peaks and speech tails; real words survive", () => {
     const session = { inputRate: 16000 };

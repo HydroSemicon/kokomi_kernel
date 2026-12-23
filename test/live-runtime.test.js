@@ -399,38 +399,42 @@ test("arrival and touch request one immediate read-only review per stimulus", as
 });
 
 test("HAL motion reaches the console without a browser and expires after disconnect", async t => {
+    let streamFinished = false;
     const base = await startKernel(t, {
         configure(config) {
             config.imu.enabled = true;
             config.dashboard.poseMonitorUrl = config.live.apiBaseUrl + "/";
         },
-        route(req, res) {
+        async route(req, res) {
             if (req.url === "/api/status") {
-                res.end(JSON.stringify({status:"ok", age_s:0, latest:{boot_id:"sim", monotonic_s:0.7}}));
+                res.end(JSON.stringify({status:"ok", age_s:0, latest:{boot_id:"sim", monotonic_s:0}}));
                 return true;
             }
             if (req.url !== "/api/stream") return false;
-            const now = Date.now() + 5000;
+            const now = Date.now();
             for (let i = 0; i <= 35; i++) {
                 const sample = { type:"pose", boot_id:"sim", seq:i, monotonic_s:i/50,
-                    unix_s:(now - (35-i)*20)/1000, sample_hz:50,
+                    unix_s:(now + i*20)/1000, sample_hz:50,
                     motion:{ gravity_m_s2:[0,0,9.81], gyro_rad_s:[0,0,0],
                         acceleration_m_s2:[0,0,9.81], linear_acceleration_m_s2:[4*Math.sin(i/2),0,0] } };
                 res.write(JSON.stringify(sample) + "\n");
+                if (i < 35) await delay(20);
             }
             res.end();
+            streamFinished = true;
             return true;
         },
     });
     const read = async () => (await (await fetch(base + "/api/dashboard/status")).json()).behavior;
     let snapshot;
-    for (let i = 0; i < 30; i++) {
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline) {
         snapshot = await read();
-        if (snapshot.world.body?.motion === "shaking") break;
-        await new Promise(resolve => setTimeout(resolve, 20));
+        if (streamFinished && snapshot.world.body?.motion === "shaking") break;
+        await delay(20);
     }
     assert.equal(snapshot.drives.needs.physical_stability_need, 1);
-    await new Promise(resolve => setTimeout(resolve, 1100));
+    await delay(1100);
     assert.equal((await read()).state.imu.status, "stale");
 });
 

@@ -1,30 +1,834 @@
 {
-  "date": "2026-11-08",
-  "branch": "codex/live-responses-kernel",
-  "head": "cbb47cf32ec3d778abe49c592092c738996cf4fe",
-  "scope": "Current working tree including uncommitted changes",
-  "pages": 75,
-  "sections": 70,
-  "outlines": 70,
-  "out_of_page_chars": [],
-  "replacement_chars": 0,
-  "all_pages_have_text": true,
-  "toc_links": 70,
-  "source_files": 54,
-  "source_hashes_match": true,
-  "branch_and_head_match": true,
-  "outline_destinations_match": true,
-  "one_topic_per_page": true,
-  "json_examples_valid": 8,
-  "tests": {
-    "runtime": "Node.js 24.22.1",
-    "command": "node --test",
-    "total": 84,
-    "pass": 84,
-    "fail": 0,
-    "skipped": 0,
-    "scope": "Existing mocked API/device and isolated-runtime tests; no paid API or physical hardware testing"
+  "head": "b62121a4335bf42a51ca181e9a614da0210f9432",
+  "pages": 87,
+  "figures": {
+    "embodiment": "1.1",
+    "worldlayers": "2.1",
+    "freshness": "2.2",
+    "needs": "3.1",
+    "control": "4.1",
+    "stability": "4.2",
+    "actionstates": "4.3",
+    "turntaking": "5.1",
+    "jointattention": "5.2",
+    "memorylevels": "6.1",
+    "evidence": "6.2",
+    "architecture": "7.1",
+    "temperatureflow": "8.1",
+    "gateflow": "9.1",
+    "delegation": "10.1",
+    "revision": "10.2",
+    "memorypipeline": "11.1",
+    "arrival": "13.1",
+    "touchtrace": "13.2",
+    "remembersequence": "13.3",
+    "cameraquestion": "13.4",
+    "experiment": "14.1"
   },
-  "pdf_sha256": "aabc3f44c5f92516ed91a63a91f41547ba1ed22738c35372ad3047cb424cf871",
-  "visual_review": "All 75 pages rendered and inspected via contact sheets. Connection and delegation diagrams, configuration table, memory JSON examples, and revised observation example inspected at larger size."
+  "tables": {
+    "levels": "1.1",
+    "mapping": "7.1",
+    "verification": "12.1",
+    "kismetcomparison": "14.1",
+    "glossarytheory": "A.1",
+    "glossaryimplementation": "A.2",
+    "apiobservations": "B.1",
+    "apiservices": "B.2",
+    "configuration": "B.3"
+  },
+  "paragraph_characters_by_part": {
+    "front": 1314,
+    "part1": 23914,
+    "part2": 16492,
+    "part3": 6319,
+    "appendices": 3526
+  },
+  "references_used": [
+    "baddeley2012",
+    "bajcsy1988",
+    "bartneck2009",
+    "breazeal1998",
+    "breazeal2002",
+    "breazeal2004",
+    "brooks1991",
+    "clark1991",
+    "eleven",
+    "feedback",
+    "goodrich2007",
+    "kismet",
+    "kismet_behavior",
+    "kismet_emotions",
+    "kismet_homeostasis",
+    "openstax",
+    "sacks1974",
+    "squire2009",
+    "sutton2018",
+    "thrun2000"
+  ],
+  "outline": [
+    {
+      "level": 0,
+      "title": "はじめに",
+      "anchor": "preface",
+      "page": 2
+    },
+    {
+      "level": 0,
+      "title": "第I部　ソーシャルロボットの基礎理論",
+      "anchor": "part1",
+      "page": 8
+    },
+    {
+      "level": 1,
+      "title": "第1章　ソーシャルロボットとは何か",
+      "anchor": "ch1",
+      "page": 9
+    },
+    {
+      "level": 2,
+      "title": "1.1　HRIとソーシャルロボット",
+      "anchor": "s1-1",
+      "page": 9
+    },
+    {
+      "level": 2,
+      "title": "1.2　身体性と環境の制約",
+      "anchor": "s1-2",
+      "page": 9
+    },
+    {
+      "level": 2,
+      "title": "1.3　自律性、反応、適応",
+      "anchor": "s1-3",
+      "page": 10
+    },
+    {
+      "level": 2,
+      "title": "1.4　Kismetの設計思想",
+      "anchor": "s1-4",
+      "page": 11
+    },
+    {
+      "level": 2,
+      "title": "1.5　機構、説明、研究上の主張",
+      "anchor": "s1-5",
+      "page": 11
+    },
+    {
+      "level": 2,
+      "title": "1.6　まとめと確認問題",
+      "anchor": "s1-6",
+      "page": 12
+    },
+    {
+      "level": 1,
+      "title": "第2章　ロボットの知覚と世界の表現",
+      "anchor": "ch2",
+      "page": 13
+    },
+    {
+      "level": 2,
+      "title": "2.1　感覚、観測、知覚、認識",
+      "anchor": "s2-1",
+      "page": 13
+    },
+    {
+      "level": 2,
+      "title": "2.2　観測と状態推定",
+      "anchor": "s2-2",
+      "page": 13
+    },
+    {
+      "level": 2,
+      "title": "2.3　世界モデルと内部表現",
+      "anchor": "s2-3",
+      "page": 14
+    },
+    {
+      "level": 2,
+      "title": "2.4　不確実性と確信度",
+      "anchor": "s2-4",
+      "page": 15
+    },
+    {
+      "level": 2,
+      "title": "2.5　時間、鮮度、不明な状態",
+      "anchor": "s2-5",
+      "page": 16
+    },
+    {
+      "level": 2,
+      "title": "2.6　注意と能動的知覚",
+      "anchor": "s2-6",
+      "page": 17
+    },
+    {
+      "level": 2,
+      "title": "2.7　まとめと確認問題",
+      "anchor": "s2-7",
+      "page": 17
+    },
+    {
+      "level": 1,
+      "title": "第3章　内部状態と動機づけ",
+      "anchor": "ch3",
+      "page": 18
+    },
+    {
+      "level": 2,
+      "title": "3.1　恒常性は何を維持するのか",
+      "anchor": "s3-1",
+      "page": 18
+    },
+    {
+      "level": 2,
+      "title": "3.2　内部状態、欲求、動機づけの区別",
+      "anchor": "s3-2",
+      "page": 18
+    },
+    {
+      "level": 2,
+      "title": "3.3　内部状態の時間的な変化",
+      "anchor": "s3-3",
+      "page": 19
+    },
+    {
+      "level": 2,
+      "title": "3.4　複数の必要と優先順位",
+      "anchor": "s3-4",
+      "page": 20
+    },
+    {
+      "level": 2,
+      "title": "3.5　人工生理を設計する意味",
+      "anchor": "s3-5",
+      "page": 21
+    },
+    {
+      "level": 2,
+      "title": "3.6　感情モデルと感情表出",
+      "anchor": "s3-6",
+      "page": 21
+    },
+    {
+      "level": 2,
+      "title": "3.7　まとめと確認問題",
+      "anchor": "s3-7",
+      "page": 22
+    },
+    {
+      "level": 1,
+      "title": "第4章　行動の生成と制御",
+      "anchor": "ch4",
+      "page": 23
+    },
+    {
+      "level": 2,
+      "title": "4.1　知覚と行動の循環",
+      "anchor": "s4-1",
+      "page": 23
+    },
+    {
+      "level": 2,
+      "title": "4.2　開ループと閉ループ",
+      "anchor": "s4-2",
+      "page": 23
+    },
+    {
+      "level": 2,
+      "title": "4.3　応答を強くすればよいとは限らない",
+      "anchor": "s4-3",
+      "page": 24
+    },
+    {
+      "level": 2,
+      "title": "4.4　行動選択と競合",
+      "anchor": "s4-4",
+      "page": 25
+    },
+    {
+      "level": 2,
+      "title": "4.5　階層と異なる時間尺度",
+      "anchor": "s4-5",
+      "page": 26
+    },
+    {
+      "level": 2,
+      "title": "4.6　意図、許可、実行、結果",
+      "anchor": "s4-6",
+      "page": 26
+    },
+    {
+      "level": 2,
+      "title": "4.7　まとめと確認問題",
+      "anchor": "s4-7",
+      "page": 27
+    },
+    {
+      "level": 1,
+      "title": "第5章　コミュニケーションと社会的相互作用",
+      "anchor": "ch5",
+      "page": 28
+    },
+    {
+      "level": 2,
+      "title": "5.1　言語と非言語の情報",
+      "anchor": "s5-1",
+      "page": 28
+    },
+    {
+      "level": 2,
+      "title": "5.2　発話交替と会話の修復",
+      "anchor": "s5-2",
+      "page": 28
+    },
+    {
+      "level": 2,
+      "title": "5.3　共同注意と指示対象",
+      "anchor": "s5-3",
+      "page": 29
+    },
+    {
+      "level": 2,
+      "title": "5.4　相互調整を含む循環",
+      "anchor": "s5-4",
+      "page": 30
+    },
+    {
+      "level": 2,
+      "title": "5.5　文脈と共有理解",
+      "anchor": "s5-5",
+      "page": 31
+    },
+    {
+      "level": 2,
+      "title": "5.6　長期的な関係と個人への適応",
+      "anchor": "s5-6",
+      "page": 31
+    },
+    {
+      "level": 2,
+      "title": "5.7　まとめと確認問題",
+      "anchor": "s5-7",
+      "page": 32
+    },
+    {
+      "level": 1,
+      "title": "第6章　記憶と学習",
+      "anchor": "ch6",
+      "page": 33
+    },
+    {
+      "level": 2,
+      "title": "6.1　短期記憶、作業記憶、長期記憶",
+      "anchor": "s6-1",
+      "page": 33
+    },
+    {
+      "level": 2,
+      "title": "6.2　出来事の記憶と知識の記憶",
+      "anchor": "s6-2",
+      "page": 34
+    },
+    {
+      "level": 2,
+      "title": "6.3　記憶の形成と根拠",
+      "anchor": "s6-3",
+      "page": 35
+    },
+    {
+      "level": 2,
+      "title": "6.4　検索と文脈への利用",
+      "anchor": "s6-4",
+      "page": 36
+    },
+    {
+      "level": 2,
+      "title": "6.5　統合、更新、矛盾、忘却",
+      "anchor": "s6-5",
+      "page": 36
+    },
+    {
+      "level": 2,
+      "title": "6.6　記憶、個人への適応、学習",
+      "anchor": "s6-6",
+      "page": 37
+    },
+    {
+      "level": 2,
+      "title": "6.7　まとめと確認問題",
+      "anchor": "s6-7",
+      "page": 37
+    },
+    {
+      "level": 0,
+      "title": "第II部　Kokomi Kernelの設計と実装",
+      "anchor": "part2",
+      "page": 38
+    },
+    {
+      "level": 1,
+      "title": "第7章　システムアーキテクチャ",
+      "anchor": "ch7",
+      "page": 39
+    },
+    {
+      "level": 2,
+      "title": "7.1　現在の実行構成",
+      "anchor": "s7-1",
+      "page": 39
+    },
+    {
+      "level": 2,
+      "title": "7.2　外部機能とカーネルの責任",
+      "anchor": "s7-2",
+      "page": 39
+    },
+    {
+      "level": 2,
+      "title": "7.3　データの流れと制御の流れ",
+      "anchor": "s7-3",
+      "page": 40
+    },
+    {
+      "level": 2,
+      "title": "7.4　理論と実装の対応を読む",
+      "anchor": "s7-4",
+      "page": 41
+    },
+    {
+      "level": 2,
+      "title": "7.5　まとめと確認問題",
+      "anchor": "s7-5",
+      "page": 42
+    },
+    {
+      "level": 1,
+      "title": "第8章　知覚と状態管理",
+      "anchor": "ch8",
+      "page": 43
+    },
+    {
+      "level": 2,
+      "title": "8.1　観測を受理する契約",
+      "anchor": "s8-1",
+      "page": 43
+    },
+    {
+      "level": 2,
+      "title": "8.2　StateStoreと現在の事実",
+      "anchor": "s8-2",
+      "page": 43
+    },
+    {
+      "level": 2,
+      "title": "8.3　WorldModelの導出",
+      "anchor": "s8-3",
+      "page": 44
+    },
+    {
+      "level": 2,
+      "title": "8.4　人物、接触、音の意味",
+      "anchor": "s8-4",
+      "page": 44
+    },
+    {
+      "level": 2,
+      "title": "8.5　身体の表示と認知への入力",
+      "anchor": "s8-5",
+      "page": 45
+    },
+    {
+      "level": 2,
+      "title": "8.6　まとめと確認問題",
+      "anchor": "s8-6",
+      "page": 45
+    },
+    {
+      "level": 1,
+      "title": "第9章　動機づけと行動制御",
+      "anchor": "ch9",
+      "page": 46
+    },
+    {
+      "level": 2,
+      "title": "9.1　機能的な必要度",
+      "anchor": "s9-1",
+      "page": 46
+    },
+    {
+      "level": 2,
+      "title": "9.2　候補の生成と実行の開始",
+      "anchor": "s9-2",
+      "page": 46
+    },
+    {
+      "level": 2,
+      "title": "9.3　内部状態と表出の現在の接続",
+      "anchor": "s9-3",
+      "page": 47
+    },
+    {
+      "level": 2,
+      "title": "9.4　行動ゲートと現在の許可",
+      "anchor": "s9-4",
+      "page": 47
+    },
+    {
+      "level": 2,
+      "title": "9.5　結果の記録と保証の境界",
+      "anchor": "s9-5",
+      "page": 48
+    },
+    {
+      "level": 2,
+      "title": "9.6　まとめと確認問題",
+      "anchor": "s9-6",
+      "page": 49
+    },
+    {
+      "level": 1,
+      "title": "第10章　対話システム",
+      "anchor": "ch10",
+      "page": 50
+    },
+    {
+      "level": 2,
+      "title": "10.1　ElevenLabsを用いた音声経路",
+      "anchor": "s10-1",
+      "page": 50
+    },
+    {
+      "level": 2,
+      "title": "10.2　ask_kernelによる委任",
+      "anchor": "s10-2",
+      "page": 50
+    },
+    {
+      "level": 2,
+      "title": "10.3　現在の文脈と過去の情報",
+      "anchor": "s10-3",
+      "page": 51
+    },
+    {
+      "level": 2,
+      "title": "10.4　制御推論、画像、公開情報検索",
+      "anchor": "s10-4",
+      "page": 52
+    },
+    {
+      "level": 2,
+      "title": "10.5　訂正、期限、非同期の結果",
+      "anchor": "s10-5",
+      "page": 52
+    },
+    {
+      "level": 2,
+      "title": "10.6　会話の停止と接続の所有",
+      "anchor": "s10-6",
+      "page": 53
+    },
+    {
+      "level": 2,
+      "title": "10.7　まとめと確認問題",
+      "anchor": "s10-7",
+      "page": 54
+    },
+    {
+      "level": 1,
+      "title": "第11章　記憶システム",
+      "anchor": "ch11",
+      "page": 55
+    },
+    {
+      "level": 2,
+      "title": "11.1　会話記録と抽出対象",
+      "anchor": "s11-1",
+      "page": 55
+    },
+    {
+      "level": 2,
+      "title": "11.2　モデルに渡す根拠と原文の復元",
+      "anchor": "s11-2",
+      "page": 55
+    },
+    {
+      "level": 2,
+      "title": "11.3　採用条件と途中保存",
+      "anchor": "s11-3",
+      "page": 56
+    },
+    {
+      "level": 2,
+      "title": "11.4　保存した記憶の検索",
+      "anchor": "s11-4",
+      "page": 57
+    },
+    {
+      "level": 2,
+      "title": "11.5　矛盾、統合、訂正、削除",
+      "anchor": "s11-5",
+      "page": 57
+    },
+    {
+      "level": 2,
+      "title": "11.6　社会状態と個人に関する情報",
+      "anchor": "s11-6",
+      "page": 58
+    },
+    {
+      "level": 2,
+      "title": "11.7　まとめと確認問題",
+      "anchor": "s11-7",
+      "page": 58
+    },
+    {
+      "level": 1,
+      "title": "第12章　システムの信頼性と運用",
+      "anchor": "ch12",
+      "page": 59
+    },
+    {
+      "level": 2,
+      "title": "12.1　永続化と再起動",
+      "anchor": "s12-1",
+      "page": 59
+    },
+    {
+      "level": 2,
+      "title": "12.2　並行処理と処理待ち",
+      "anchor": "s12-2",
+      "page": 59
+    },
+    {
+      "level": 2,
+      "title": "12.3　外部サービスと失敗の扱い",
+      "anchor": "s12-3",
+      "page": 59
+    },
+    {
+      "level": 2,
+      "title": "12.4　プライバシーと操作の境界",
+      "anchor": "s12-4",
+      "page": 60
+    },
+    {
+      "level": 2,
+      "title": "12.5　テストが確かめる範囲",
+      "anchor": "s12-5",
+      "page": 60
+    },
+    {
+      "level": 2,
+      "title": "12.6　まとめと確認問題",
+      "anchor": "s12-6",
+      "page": 61
+    },
+    {
+      "level": 0,
+      "title": "第III部　統合的な動作事例と研究への応用",
+      "anchor": "part3",
+      "page": 62
+    },
+    {
+      "level": 1,
+      "title": "第13章　具体的な相互作用におけるシステムの動作",
+      "anchor": "ch13",
+      "page": 63
+    },
+    {
+      "level": 2,
+      "title": "13.1　人物が見え、会話が始まる",
+      "anchor": "s13-1",
+      "page": 63
+    },
+    {
+      "level": 2,
+      "title": "13.2　頭への接触に応じる",
+      "anchor": "s13-2",
+      "page": 64
+    },
+    {
+      "level": 2,
+      "title": "13.3　暑さと観測の停止",
+      "anchor": "s13-3",
+      "page": 65
+    },
+    {
+      "level": 2,
+      "title": "13.4　以前の会話を後で利用する",
+      "anchor": "s13-4",
+      "page": 65
+    },
+    {
+      "level": 2,
+      "title": "13.5　指示対象が分からない場合",
+      "anchor": "s13-5",
+      "page": 66
+    },
+    {
+      "level": 2,
+      "title": "13.6　操作中の訂正と結果不明",
+      "anchor": "s13-6",
+      "page": 67
+    },
+    {
+      "level": 2,
+      "title": "13.7　まとめと確認問題",
+      "anchor": "s13-7",
+      "page": 68
+    },
+    {
+      "level": 1,
+      "title": "第14章　研究上の意義と設計上の課題",
+      "anchor": "ch14",
+      "page": 69
+    },
+    {
+      "level": 2,
+      "title": "14.1　現在の能力と未実装の範囲",
+      "anchor": "s14-1",
+      "page": 69
+    },
+    {
+      "level": 2,
+      "title": "14.2　Kismetとの共通点と相違点",
+      "anchor": "s14-2",
+      "page": 69
+    },
+    {
+      "level": 2,
+      "title": "14.3　人工生理の仮説を具体化する",
+      "anchor": "s14-3",
+      "page": 70
+    },
+    {
+      "level": 2,
+      "title": "14.4　比較実験と代替説明",
+      "anchor": "s14-4",
+      "page": 70
+    },
+    {
+      "level": 2,
+      "title": "14.5　評価指標と再現可能性",
+      "anchor": "s14-5",
+      "page": 71
+    },
+    {
+      "level": 2,
+      "title": "14.6　まとめと確認問題",
+      "anchor": "s14-6",
+      "page": 72
+    },
+    {
+      "level": 0,
+      "title": "付録",
+      "anchor": "appendices",
+      "page": 73
+    },
+    {
+      "level": 1,
+      "title": "付録A　用語と概念の参照先",
+      "anchor": "appA",
+      "page": 74
+    },
+    {
+      "level": 2,
+      "title": "A.1　理論に関する用語",
+      "anchor": "a1",
+      "page": 74
+    },
+    {
+      "level": 2,
+      "title": "A.2　実装を読むための用語",
+      "anchor": "a2",
+      "page": 75
+    },
+    {
+      "level": 1,
+      "title": "付録B　APIと設定の参照表",
+      "anchor": "appB",
+      "page": 76
+    },
+    {
+      "level": 2,
+      "title": "B.1　観測と運用画面",
+      "anchor": "b1",
+      "page": 76
+    },
+    {
+      "level": 2,
+      "title": "B.2　音声、記憶、外部サービス",
+      "anchor": "b2",
+      "page": 76
+    },
+    {
+      "level": 2,
+      "title": "B.3　学習上重要な設定",
+      "anchor": "b3",
+      "page": 77
+    },
+    {
+      "level": 1,
+      "title": "付録C　実装参照と再生成",
+      "anchor": "appC",
+      "page": 80
+    },
+    {
+      "level": 2,
+      "title": "C.1　コードを読む順序",
+      "anchor": "c1",
+      "page": 80
+    },
+    {
+      "level": 2,
+      "title": "C.2　対象版と調査の範囲",
+      "anchor": "c2",
+      "page": 82
+    },
+    {
+      "level": 2,
+      "title": "C.3　編集元と生成手順",
+      "anchor": "c3",
+      "page": 82
+    },
+    {
+      "level": 1,
+      "title": "付録D　確認問題の解答例",
+      "anchor": "appD",
+      "page": 83
+    },
+    {
+      "level": 2,
+      "title": "D.1　第I部の解答例",
+      "anchor": "d1",
+      "page": 83
+    },
+    {
+      "level": 2,
+      "title": "D.2　第II部・第III部の解答例",
+      "anchor": "d2",
+      "page": 83
+    },
+    {
+      "level": 1,
+      "title": "参考文献",
+      "anchor": "bibliography",
+      "page": 85
+    }
+  ],
+  "sha256": "49868ed11e89688d469d4a0f795508a4c9628c2b27ed5fc153329e81e66a0983",
+  "rendered_pages": 87,
+  "render_dpi": 110,
+  "embedded_fonts": {
+    "/AAAAAA+NotoSansJP-Bold": 700,
+    "/AAAAAB+NotoSansJP-Bold": 700,
+    "/AAAAAA+NotoSansJP-Regular": 400,
+    "/AAAAAB+NotoSansJP-Regular": 400,
+    "/AAAAAC+NotoSansJP-Regular": 400,
+    "/AAAAAD+NotoSansJP-Regular": 400,
+    "/AAAAAE+NotoSansJP-Regular": 400
+  },
+  "internal_links": 325,
+  "outline_and_toc_targets_checked": true
 }

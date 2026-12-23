@@ -7,7 +7,7 @@ import { EventStore } from "../src/behavior/event-store.js";
 import { BehaviorArchitecture } from "../src/behavior/index.js";
 
 test("event store checkpoints high-rate sensors and replays durable semantic events", async (context) => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "kokomi-events-test-"));
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "alice-events-test-"));
     context.after(() => fs.rm(directory, { recursive: true, force: true }));
     const filePath = path.join(directory, "observations.jsonl");
     let nowMs = Date.parse("2026-09-10T00:00:00.000Z");
@@ -40,7 +40,7 @@ test("event store checkpoints high-rate sensors and replays durable semantic eve
 });
 
 test("replayed observations rebuild state without replaying spontaneous proposals", async (context) => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "kokomi-replay-test-"));
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "alice-replay-test-"));
     context.after(() => fs.rm(directory, { recursive: true, force: true }));
     const filePath = path.join(directory, "observations.jsonl");
     const nowMs = Date.parse("2026-09-10T00:00:00.000Z");
@@ -64,7 +64,7 @@ test("replayed observations rebuild state without replaying spontaneous proposal
 });
 
 test("legacy voice records replay without restoring retired state or rewriting history", async (context) => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "kokomi-legacy-voice-test-"));
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "alice-legacy-voice-test-"));
     context.after(() => fs.rm(directory, { recursive: true, force: true }));
     const filePath = path.join(directory, "observations.jsonl");
     const nowMs = Date.parse("2026-09-10T00:00:00.000Z");

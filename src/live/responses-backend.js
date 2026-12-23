@@ -29,8 +29,8 @@ function responseMessage(response) {
 }
 
 export class ResponsesBackend {
-    constructor({ config, apiKey, instructions, audit, fetchImpl = fetch, onRequest = () => {}, onDiagnostic = () => {} }) {
-        Object.assign(this, { config, apiKey, instructions, audit, fetchImpl, onRequest, onDiagnostic });
+    constructor({ config, apiKey, instructions, audit, fetchImpl = fetch, onRequest = () => {}, onDiagnostic = () => {}, onTrace = () => {} }) {
+        Object.assign(this, { config, apiKey, instructions, audit, fetchImpl, onRequest, onDiagnostic, onTrace });
         this.formats = responseFormats(config);
     }
 
@@ -46,6 +46,8 @@ export class ResponsesBackend {
             requestBytes: Buffer.byteLength(serialized), maxOutputTokens: requestBody.max_output_tokens,
             timeoutMs: this.config.responses.timeoutMs };
         this.onDiagnostic("responses.started", diagnostic);
+        const correlation = { clientRequestId, turnId:trace.turnId, task:trace.task, attemptId:trace.attemptId };
+        this.onTrace("responses.request", { ...correlation, body:requestBody });
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), this.config.responses.timeoutMs);
         const watch = setInterval(() => { if (!valid()) controller.abort(); }, 200);
@@ -68,6 +70,7 @@ export class ResponsesBackend {
             if (!response.ok) {
                 outcome = "http_error";
                 const rejection = await response.json().catch(() => null);
+                this.onTrace("responses.response", { ...correlation, status:response.status, body:rejection });
                 diagnostic.apiErrorCode = label(rejection?.error?.code);
                 diagnostic.apiErrorType = label(rejection?.error?.type);
                 const missingWrite = /Missing scopes:[^\n]*\bapi\.responses\.write\b/u.test(rejection?.error?.message ?? "");
@@ -75,6 +78,7 @@ export class ResponsesBackend {
             }
             outcome = "invalid_response_body";
             const result = await response.json();
+            this.onTrace("responses.response", { ...correlation, status:response.status, body:result });
             phase = "checking_response";
             outcome = "invalid_response";
             diagnostic.responseStatus = label(result?.status);
@@ -108,7 +112,11 @@ export class ResponsesBackend {
         const content = [{ type: "input_text", text: JSON.stringify(context) }];
         if (image) content.push({ type: "input_image", detail: "auto",
             image_url: `data:${image.mimeType};base64,${image.buffer.toString("base64")}` });
-        const trace = { task: context.task, attemptId, contextBytes: Buffer.byteLength(content[0].text), imageBytes: image?.buffer.length };
+        const trace = { turnId:context.turn_id, task: context.task, attemptId, contextBytes: Buffer.byteLength(content[0].text), imageBytes: image?.buffer.length };
+        if (context.state?.sleep === "sleeping" && context.task === "live_control"
+            && context.trigger?.type === "interaction.user_input" && !context.trigger.payload?.live_session_id) {
+            instructions += "\nテキストの返答 result は少し眠そうで穏やかな短い日本語にする。必要な情報、正確性、操作条件は維持する。";
+        }
         const { message, clientRequestId } = await this.request({ instructions,
             input: [{ role: "user", content }], text: { format: this.formats[context.task] } }, valid, trace);
         const reportAudit = (outcome, fields = {}) => this.onDiagnostic("responses.audit", {
@@ -121,9 +129,10 @@ export class ResponsesBackend {
             reportAudit("turn_id_mismatch");
             throw new Error("Responses turn_id did not match the request");
         }
-        // The API schema uses null for optional values. The kernel contract omits them.
+        // Preserve explicit silence until audit so a missing result cannot imply silence.
+        const spontaneous = context.task === "live_control" && context.trigger?.type === "system.spontaneous_tick";
         if (context.task === "live_control") {
-            if (payload.result === null) delete payload.result;
+            if (!spontaneous && payload.result === null) delete payload.result;
             if (Array.isArray(payload.requests)) for (const request of payload.requests) {
                 if (request?.type === "kernel_query" && request.params?.query === null) delete request.params.query;
             }
@@ -133,9 +142,9 @@ export class ResponsesBackend {
             try { payload = decode(payload); }
             catch (error) { reportAudit("invalid_evidence_refs", details); throw error; }
         }
-        const audit = this.audit(payload, { task: context.task });
+        const audit = this.audit(payload, { task: context.task, spontaneous });
         const outcome = audit.ok ? "accepted" : /evidence_event_ids/u.test(audit.reason) ? "invalid_evidence_ids" : "rejected";
-        reportAudit(outcome, details);
+        reportAudit(outcome, { ...details, ...(audit.silent ? { decision: "silence" } : {}) });
         if (!audit.ok) throw new Error(`Responses output rejected: ${audit.reason}`);
         return audit.payload;
     }

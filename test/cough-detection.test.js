@@ -35,7 +35,7 @@ test("BEATs accepts only finalized, bounded cough events and namespaces observat
 });
 
 test("switch persists, repeated events deduplicate, bursts record without repeated reactions, and stale events expire", async (t) => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "kokomi-cough-"));
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "alice-cough-"));
     t.after(() => fs.rm(directory, { recursive: true, force: true }));
     let now = Date.now();
     const accepted = new Set();
@@ -212,6 +212,9 @@ test("managed polling starts lazily, reports missing artifacts, retries and rele
     now += 5000;
     await bridge.tick();
     assert.equal(children.length, 1);
+    assert.equal(heartbeats.at(-1).status, "starting");
+    children[0].stdout.write('{"type":"inference_ready"}\n');
+    await bridge.tick();
     assert.equal(heartbeats.at(-1).status, "running");
     assert.equal(bridge.timer, timer);
     await bridge.close();
@@ -243,7 +246,7 @@ test("cough reaction uses the existing backend and Live delivery, cancels late r
     let started;
     const starting = new Promise((resolve) => { started = resolve; });
     let backend = async (context) => {
-        assert.match(context.response_contract, /gentle Japanese check-in/u);
+        assert.match(context.response_contract, /in your own words/u);
         return { result: "大丈夫？", actions: [], requests: [] };
     };
     const bridge = new LiveKernelBridge({ live: { session: { id: "live_test" }, deliverResult: (text) => results.push(text) },
@@ -261,7 +264,7 @@ test("cough reaction uses the existing backend and Live delivery, cancels late r
 });
 
 test("detector command uses explicit local artifacts and refuses a multi-class configuration", async (t) => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "kokomi-beats-command-"));
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "alice-beats-command-"));
     t.after(() => fs.rm(directory, { recursive: true, force: true }));
     for (const file of ["python", "head.npz", "checkpoints/BEATs_iter3+_AS2M.pt", "vendor/unilm/beats/BEATs.py"]) {
         await fs.mkdir(path.dirname(path.join(directory, file)), { recursive: true });

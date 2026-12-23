@@ -37,7 +37,8 @@ export class DeepSortService {
     }
 
     snapshot() {
-        return { enabled: this.enabled, status: this.status, error: this.error };
+        return { enabled: this.enabled, status: this.status, error: this.error,
+            ...(this.status === "running" ? { ready: this.ready === true } : {}) };
     }
 
     change(status, error = null) {
@@ -118,8 +119,24 @@ export class DeepSortService {
             });
             this.child = child;
             let processError;
+            this.ready = false;
+            const checkFrame = async () => {
+                if (this.child !== child || this.status !== "running" || this.closed) return;
+                let ready = false;
+                try {
+                    const response = await fetch(`http://${host === "::1" ? "[::1]" : host}:${port}/status`,
+                        { redirect: "error", signal: AbortSignal.timeout(1500) });
+                    ready = (await response.json()).camera === "ready" && response.ok;
+                } catch { /* Vision starts its HTTP listener during initialization. */ }
+                if (this.child !== child || this.status !== "running" || this.closed) return;
+                if (!ready) return setTimeout(checkFrame, 1000).unref();
+                this.ready = true;
+                this.change("running");
+            };
             child.once("spawn", () => {
-                if (this.status === "starting") this.change("running");
+                if (this.status !== "starting") return;
+                this.change("running");
+                void checkFrame();
             });
             child.on("error", (error) => { processError = `DeepSORT process error (${error.code ?? "unknown"})`; });
             child.once("close", (code, signal) => {

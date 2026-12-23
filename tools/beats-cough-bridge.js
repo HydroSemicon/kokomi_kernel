@@ -19,12 +19,12 @@ if (values.help) {
   --inference-device TYPE  cuda (default) or cpu
   --head PATH              Classifier head, relative to detector repository
   --detector-config PATH   Cough-only config, relative to detector repository
-Uses KOKOMI_CONFIG_PATH when set. Polls the console switch every second.
+Uses ALICE_CONFIG_PATH when set. Polls the console switch every second.
 For external-process mode only (coughDetection.managedProcess: false).
 Ctrl+C stops the detector and releases its microphone.`);
 } else {
-    const config = JSON.parse(fs.readFileSync(process.env.KOKOMI_CONFIG_PATH
-        ? path.resolve(process.env.KOKOMI_CONFIG_PATH) : path.join(root, "config.json"), "utf8"));
+    const config = JSON.parse(fs.readFileSync((process.env.ALICE_CONFIG_PATH ?? process.env.KOKOMI_CONFIG_PATH)
+        ? path.resolve((process.env.ALICE_CONFIG_PATH ?? process.env.KOKOMI_CONFIG_PATH)) : path.join(root, "config.json"), "utf8"));
     if (config.coughDetection?.managedProcess !== false) {
         throw new Error("The Kernel now starts BEATs automatically. Use the console switch. For an external bridge, set coughDetection.managedProcess to false.");
     }

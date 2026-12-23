@@ -58,6 +58,9 @@ export class StateStore {
 
     apply(observation) {
         switch (observation.type) {
+        case "sensor.imu_sample":
+            this.imu = makeFact({ value: observation.payload, observation, staleAfterMs: 1000 });
+            break;
         case "sensor.environment_sample":
             this.#applyEnvironment(observation);
             break;
@@ -226,6 +229,7 @@ export class StateStore {
                 pressure: publicFact(this.environment.pressure, nowMs),
                 brightness: publicFact(this.environment.brightness, nowMs),
             },
+            imu: publicFact(this.imu, nowMs),
             perception: {
                 person_present: personPresence,
                 visible_people: visiblePeople,

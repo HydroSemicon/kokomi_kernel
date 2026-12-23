@@ -7,6 +7,8 @@ function round(value) {
     return Number(value.toFixed(2));
 }
 
+export const PRESENT_SOCIAL_FACTOR = 0.35;
+
 export class DriveSystem {
     constructor({ clock = () => Date.now(), config = {} } = {}) {
         this.clock = clock;
@@ -52,7 +54,7 @@ export class DriveSystem {
         if (this.lastMeaningfulInteractionAt) {
             socialNeed = clamp((nowMs - Date.parse(this.lastMeaningfulInteractionAt)) / this.socialNeedFullAfterMs);
         }
-        if (world.room.is_occupied.value === true) socialNeed *= 0.35;
+        if (world.room.is_occupied.value === true) socialNeed *= PRESENT_SOCIAL_FACTOR;
         if (state.interaction.being_petted.value === true) socialNeed = 0;
 
         const sound = state.perception.last_sound;

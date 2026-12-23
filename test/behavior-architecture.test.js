@@ -100,6 +100,18 @@ test("audio classification drives quietness and speech activity in the world mod
     assert.equal(world.environment.is_quiet.value, false);
 });
 
+test("social drive uses its occupied range only on the social timer", () => {
+    const { architecture, advance } = testArchitecture();
+    architecture.observe({type:"interaction.user_input", source:"test", payload:{text:"hello"}});
+    advance(4 * 60 * 60 * 1000);
+    assert.equal(architecture.evaluatePeriodic({social:true}).length, 0);
+    architecture.observe({type:"vision.person_unknown", source:"test", payload:{track_id:"one"}});
+    assert.equal(architecture.evaluatePeriodic({periodic:true}).length, 0);
+    assert.equal(architecture.evaluatePeriodic({social:true})[0].context.drive.name, "social_contact");
+    architecture.observe({type:"interaction.user_input", source:"test", payload:{text:"hello"}});
+    assert.ok(!architecture.peekPendingProposals().some(p => p.cooldown_key === "social_contact"));
+});
+
 test("behavior proposals are bounded by priority, expiry, and cooldown", () => {
     const { architecture, advance } = testArchitecture();
     architecture.observe({

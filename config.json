@@ -53,6 +53,7 @@
             "bright_brightness": 75
         },
         "cooldowns": {
+            "silence_ms": 10000,
             "greet_person_ms": 120000,
             "respond_to_touch_ms": 10000,
             "mention_temperature_ms": 900000,
@@ -61,9 +62,10 @@
         },
         "proposal_ttl_ms": 30000,
         "spontaneous": {
-            "enabled": false,
-            "armed": false,
+            "enabled": true,
+            "armed": true,
             "interval_ms": 5000,
+            "social_interval_ms": 30000,
             "minimum_priority": 70
         },
         "drives": {
@@ -104,6 +106,7 @@
             "agentId": "agent_3601m9tf4qkpf5a9vxg26vevdqky",
             "model": "eleven_realtime_v1_mini",
             "turnTimeoutSeconds": 30,
+            "remarkGapMs": 8000,
             "noiseFloorDb": -55,
             "apiBaseUrl": "https://api.elevenlabs.io/v1/convai",
             "maxSessionSeconds": 600,

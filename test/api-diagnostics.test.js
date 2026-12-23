@@ -6,8 +6,33 @@ import path from "node:path";
 import { ApiDiagnostics } from "../src/live/api-diagnostics.js";
 import { ResponsesBackend } from "../src/live/responses-backend.js";
 import { LlmResponseProtocol } from "../src/protocol/llm-response.js";
+import { LiveKernelBridge } from "../src/live/kernel-bridge.js";
 
 const config = JSON.parse(await fs.readFile(new URL("../config.json", import.meta.url), "utf8"));
+
+test("explicit spontaneous silence passes the real audit without speech or a retry", async () => {
+    const protocol = new LlmResponseProtocol(config);
+    const diagnostics = [];
+    const reply = { turn_id: "tick", result: null, actions: [], requests: [] };
+    const backend = new ResponsesBackend({ config, apiKey: "test", instructions: "test",
+        audit: protocol.audit.bind(protocol),
+        onDiagnostic: (event, data) => { if (event === "responses.audit") diagnostics.push(data); },
+        fetchImpl: async () => Response.json({ status: "completed", output: [{ type: "message",
+            role: "assistant", status: "completed", content: [{ type: "output_text", text: JSON.stringify(reply) }] }] }) });
+    const bridge = new LiveKernelBridge({ live: { requestRemark: assert.fail },
+        runBackend: backend.run.bind(backend), onResult: assert.fail });
+    const tick = { turn_id: "tick", trigger: { type: "system.spontaneous_tick" } };
+    assert.equal(await bridge.submitSpontaneous(tick, () => true), null);
+    assert.deepEqual(diagnostics.map(d => [d.outcome, d.decision]), [["accepted", "silence"]]);
+    await assert.rejects(backend.run({ task: "live_control", turn_id: "tick",
+        trigger: { type: "interaction.user_input" } }), /effective result/);
+    await assert.rejects(backend.run({ ...tick, task: "live_control", turn_id: "other" }), /turn_id/);
+    reply.actions.push({ type: "led_change" });
+    await assert.rejects(backend.run({ ...tick, task: "live_control" }), /empty actions/);
+    reply.actions = [];
+    delete reply.result;
+    await assert.rejects(backend.run({ ...tick, task: "live_control" }), /require a result/);
+});
 
 test("diagnostics correlate provider metadata and rejected evidence counts without writing content", async (t) => {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), "alice-api-diagnostics-"));

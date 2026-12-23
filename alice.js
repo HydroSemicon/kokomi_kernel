@@ -132,6 +132,9 @@ async function ingestObservation(input, { forcePersist = false, persist = true }
     socialStore.observe(result.observation);
     if (persist) await eventStore.append(result.observation, { force: forcePersist });
     broadcastDashboard("behavior", dashboardBehaviorSnapshot());
+    if (result.proposals.length) {
+        requestSpontaneousReview();
+    }
     return result;
 }
 
@@ -157,10 +160,19 @@ async function submitObservation(input, options) {
 }
 
 async function dispatchCognitiveContext(context, { releaseLeaseOnFailure = true, waitForResult = false, valid } = {}) {
-    const submitted = context.trigger.type === "audio.cough_detected"
-        ? liveBridge.submitCoughContext(context, { valid }) : liveBridge.submitContext(context);
-    const job = submitted.then((result) => {
-        behaviorArchitecture.acknowledgeProposalLease(context.turn_id);
+    const spontaneous = context.trigger.type === "system.spontaneous_tick";
+    let decision = "cancelled";
+    const submitted = spontaneous
+        ? liveBridge.submitSpontaneous(context, () => (!valid || valid()) && spontaneousAllowed(context),
+            value => { decision = value; })
+        : context.trigger.type === "audio.cough_detected"
+        ? liveBridge.submitCoughContext(context, { valid }) : liveBridge.submitContext(context, null, valid);
+    const job = submitted.catch((error) => {
+        if ((valid && !valid()) || (spontaneous && error.message === "Backend request superseded")) return null;
+        throw error;
+    }).then((result) => {
+        if (spontaneous && decision === "cancelled") behaviorArchitecture.releaseProposalLease(context.turn_id);
+        else behaviorArchitecture.acknowledgeProposalLease(context.turn_id, spontaneous ? decision : "spoken");
         return result;
     }).catch((error) => {
         if (releaseLeaseOnFailure) behaviorArchitecture.releaseProposalLease(context.turn_id);
@@ -1111,7 +1123,7 @@ app.post(config.routes.yoloEvent, async (req, res) => {
     processedVisionEventIds.add(event.event_id);
 
     try {
-        await submitObservation({
+        await ingestObservation({
             id: event.event_id,
             type: `vision.${event.type}`,
             source: event.source,
@@ -1163,7 +1175,7 @@ app.post(config.routes.touchSensorInput, async (req, res) => {
 
     console.log("accepted touch event:", semanticEvent);
     try {
-        await submitObservation({
+        await ingestObservation({
             type: `touch.${action}`,
             source: config.touch.source,
             observed_at: event.timestamp,
@@ -1233,15 +1245,56 @@ app.get(config.routes.behaviorState, (req, res) => {
     res.json(behaviorArchitecture.snapshot());
 });
 
+const spontaneousConfig = config.behavior.spontaneous;
+const autoReview = spontaneousConfig.enabled && spontaneousConfig.armed;
+let reviewing = false;
+let reviewAgain = false;
+let retryAfter = 0;
+
+function spontaneousAllowed(context) {
+    const snapshot = behaviorArchitecture.snapshot();
+    if (liveService.canRemark?.() === false) return false;
+    if (!actionGate.evaluateSpeech({ trigger: { type: "system.spontaneous_tick" },
+        world: { room_occupied: snapshot.world.room.is_occupied.value } }).allowed) return false;
+    return !context || Boolean(context.behavior_proposals?.length &&
+        context.behavior_proposals.every(p => behaviorArchitecture.isCurrentProposal(p, snapshot)));
+}
+
+function requestSpontaneousReview() {
+    if (!autoReview || !responsesBackend.apiKey || Date.now() < retryAfter) return;
+    if (reviewing) {
+        reviewAgain = true;
+        return;
+    }
+    runSpontaneousBehaviorTick().catch(error => {
+        console.error("spontaneous behavior tick failed:", error.message);
+    });
+}
+
 async function runSpontaneousBehaviorTick() {
-    const eligible = behaviorArchitecture.peekPendingProposals()
-        .some((proposal) => proposal.priority >= config.behavior.spontaneous.minimum_priority);
-    if (!eligible) return null;
-    return submitObservation({
-        type: "system.spontaneous_tick",
-        source: "kernel",
-        payload: { reason: "pending_behavior_proposal" },
-    }, { minimumProposalPriority: config.behavior.spontaneous.minimum_priority });
+    if (reviewing || !spontaneousAllowed()) return null;
+    const minimumProposalPriority = spontaneousConfig.minimum_priority;
+    if (!behaviorArchitecture.peekPendingProposals().some(p => p.priority >= minimumProposalPriority)) return null;
+    reviewing = true;
+    try {
+        const context = await buildCognitiveContext({
+            type: "system.spontaneous_tick", source: "kernel", payload: { reason: "pending_behavior_proposal" },
+        }, { minimumProposalPriority });
+        if (!context.behavior_proposals?.length) return null;
+        await dispatchCognitiveContext(context, {
+            waitForResult: true,
+        });
+        return context;
+    } catch (error) {
+        retryAfter = Date.now() + 5000;
+        throw error;
+    } finally {
+        reviewing = false;
+        if (reviewAgain) {
+            reviewAgain = false;
+            queueMicrotask(requestSpontaneousReview);
+        }
+    }
 }
 
 app.post(config.routes.behaviorTick, async (req, res) => {
@@ -1346,20 +1399,19 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, async () => {
     } finally { kernelServer.close(); process.exit(0); }
 });
 
-if (config.behavior.spontaneous.enabled && config.behavior.spontaneous.armed) {
-    let spontaneousTickRunning = false;
-    const timer = setInterval(async () => {
-        if (spontaneousTickRunning || !responsesBackend.apiKey) return;
-        spontaneousTickRunning = true;
-        try {
-            await runSpontaneousBehaviorTick();
-        } catch (err) {
-            console.error("spontaneous behavior tick failed:", err.message);
-        } finally {
-            spontaneousTickRunning = false;
-        }
-    }, config.behavior.spontaneous.interval_ms);
-    timer.unref();
+if (autoReview) {
+    // Recheck blocked events without waiting for the slower drive evaluations.
+    setInterval(requestSpontaneousReview, 1000).unref();
+    for (const [mode, interval] of [["periodic", spontaneousConfig.interval_ms],
+        ["social", spontaneousConfig.social_interval_ms ?? 30000]]) {
+        setInterval(() => {
+            if (!responsesBackend.apiKey) return;
+            const proposals = behaviorArchitecture.evaluatePeriodic({ [mode]: true });
+            if (proposals.length) {
+                requestSpontaneousReview();
+            }
+        }, interval).unref();
+    }
 } else if (config.behavior.spontaneous.enabled) {
     console.warn("spontaneous behavior is enabled but not armed; automatic ticks will not run");
 }

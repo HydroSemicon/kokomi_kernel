@@ -12,15 +12,51 @@ async function listen(t, handler) {
     return `http://127.0.0.1:${server.address().port}`;
 }
 
-async function fixture(t, handler, requestTimeoutMs) {
+async function fixture(t, handler, requestTimeoutMs, usePose = false) {
     const upstream = await listen(t, handler);
     const vision = { snapshotUrl: `${upstream}/snapshot` };
-    const capabilities = consoleMonitorCapabilities({ vision, dashboard: { poseMonitorUrl: "http://pose.test/" }, route: "/vision" });
+    const dashboard = { poseMonitorUrl: usePose ? upstream + "/" : "http://pose.test/" };
+    const capabilities = consoleMonitorCapabilities({ vision, dashboard, route: "/vision" });
     const app = express();
     app.use(express.json());
     mountConsoleMonitorRoutes(app, { vision, capabilities, requestTimeoutMs });
     return { base: await listen(t, app), upstream, capabilities };
 }
+
+test("pose relay opens only the configured HAL NDJSON stream and releases it on disconnect", { timeout: 5000 }, async (t) => {
+    let closed;
+    const disconnected = new Promise((resolve) => { closed = resolve; });
+    const line = '{"type":"pose","quaternion_rel_wxyz":[1,0,0,0]}\n';
+    const { base, capabilities } = await fixture(t, (req, res) => {
+        assert.equal(req.url, "/api/stream");
+        assert.equal(req.method, "GET");
+        res.on("close", closed);
+        res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8" });
+        res.write(line);
+    }, 1000, true);
+    const url = base + capabilities.poseStreamEndpoint;
+    const controller = new AbortController();
+    const response = await fetch(url + "?ignored=true", { signal: controller.signal });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control"), /no-store, no-transform/u);
+    assert.equal(new TextDecoder().decode((await response.body.getReader().read()).value), line);
+    controller.abort();
+    await disconnected;
+    assert.equal((await fetch(url, { method: "POST" })).status, 404);
+});
+
+test("pose relay refuses HTML from HAL and cannot prevent startup with a malformed monitor URL", async (t) => {
+    const { base, capabilities } = await fixture(t, (_req, res) => {
+        res.setHeader("Content-Type", "text/html");
+        res.end("<html></html>");
+    }, 1000, true);
+    assert.equal((await fetch(base + capabilities.poseStreamEndpoint)).status, 502);
+    const app = express();
+    const vision = { snapshotUrl: "http://127.0.0.1:1/snapshot" };
+    const invalid = consoleMonitorCapabilities({ vision, dashboard: { poseMonitorUrl: "invalid" }, route: "/vision" });
+    mountConsoleMonitorRoutes(app, { vision, capabilities: invalid });
+    assert.equal((await fetch((await listen(t, app)) + invalid.poseStreamEndpoint)).status, 503);
+});
 
 test("camera relays original MJPEG chunks immediately and keeps streaming beyond the connection timeout", { timeout: 10000 }, async (t) => {
     let source;

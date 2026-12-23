@@ -373,6 +373,7 @@ See [the Eleven migration specification](ELEVEN_CONVERSATION.md), [runtime confi
 | POST | `/api/perception/beats/heartbeat` | BEATs bridge process status |
 | GET / POST | `/api/perception/vision/deepsort` | DeepSORT process status and persistent ON/OFF control |
 | GET | `/api/perception/vision/deepsort/stream` | Unmodified annotated MJPEG camera stream |
+| GET | `/api/perception/pose/stream` | Read-only BNO055 NDJSON stream for the dashboard |
 | GET / POST | `/api/perception/vision/deepsort/face-events` | Vision face/person event delivery status and local-console switch |
 | POST | `/internal_state` | Normalized homeostatic signals |
 | GET | `/api/behavior/state` | State, world, drives, social state, action state, and proposals |
@@ -411,8 +412,17 @@ endpoint. For a custom Vision port, set the same port in `faceMemory.enrollUrl`.
 To move from manual to managed operation, stop the manually launched service
 before switching ON. For manual operation, leave the switch OFF.
 
-The dashboard's **カメラ映像・身体姿勢** panels display the annotated DeepSORT
-camera stream and the existing BNO055 3D pose monitor. Managed DeepSORT sets
+On the [dashboard](http://localhost:3000/dashboard/), **モニター** shows the
+annotated DeepSORT camera on the left and the BNO055 3D pose monitor on the
+right. Below 768 CSS pixels the panels stack. The console draws the model
+alongside relative roll, pitch and yaw in degrees, sensor and rendering rates
+in Hz, and connection status. Open **計測の詳細** for receive rate, sequence
+gaps, spike count, calibration levels and a link to the standalone HAL viewer
+for changing the reference pose. The recognition switches are
+directly below the monitors, followed by conversation and recent events.
+**通信履歴** contains the filters and the JSON display setting.
+
+Managed DeepSORT sets
 `VISION_DISPLAY_ENABLED=false`, so no OpenCV desktop window opens. Camera frames
 are relayed from `/stream/annotated` without decoding, re-encoding, or a new FPS
 limit; the Vision service's `VISION_UI_STREAM_FPS` setting remains in effect
@@ -432,15 +442,15 @@ disabled and displays OFF. This event-delivery switch is separate from
 **人物認識**, which starts and stops the whole managed process. Its state remains
 owned by Vision and is not persisted by the Kernel.
 
-Set `dashboard.poseMonitorUrl` to the BNO055 monitor's address (default
-`http://192.168.0.118:5002/`). The embedded page connects directly to the existing
-HAL service and retains its Web Worker, NDJSON sensor stream, display-synchronized
-3D rendering, connection diagnostics, and Hz counters. The Kernel adds no pose
-polling or rendering timer and does not start or reconfigure the sensor service.
-The browser must be able to reach this address and allow it to be framed; when
-serving the Kernel over HTTPS, serve the monitor over HTTPS as well. Use the
-panel's reconnect button after a connection failure. Pose viewing does not add
-IMU observations to the Kernel's body state.
+Set `dashboard.poseMonitorUrl` to the BNO055 service base URL (default
+`http://192.168.0.118:5002/`). The Kernel must be able to reach the service.
+It relays `api/stream` from that base without polling or writing to HAL.
+The dashboard's Web Worker decodes the NDJSON feed. Canvas rendering uses
+`quaternion_rel_wxyz` in HAL order, with shortest-arc interpolation on each
+animation frame. Angle readouts use `rpy_rel_deg`. A sensor error, disconnect,
+invalid orientation or 2.5 seconds without a fresh pose clears the model and
+readouts. Heartbeats do not refresh the pose. The worker reconnects automatically,
+and **再接続** starts a new connection immediately.
 
 The relay tests verify unchanged bytes, delivery before the source finishes,
 continued streaming beyond the connection timeout, and disconnect cleanup.

@@ -1026,7 +1026,7 @@ coughReady.then(() => updateService("beats", { status: coughService.enabled ? "i
 app.use("/dashboard", express.static(dashboardDirectory, {
     extensions: ["html"],
     etag: true,
-    maxAge: "5m",
+    maxAge: 0, // Revalidate the console and its modules together after a restart.
 }));
 
 app.get("/", (req, res) => {

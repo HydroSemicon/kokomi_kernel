@@ -13,6 +13,8 @@ export function kernelTool(config) {
 }
 
 export const ELEVEN_VOICE_INSTRUCTIONS = `Conversation provider: ElevenLabs Realtime.
+Silence is normal. Wait silently. Never prompt for attention, check the connection,
+infer distress, or ask if the user is still there solely because of silence.
 Use the selected Live voice frontend role in the shared control document below.
 Delegation means calling the asynchronous ask_kernel tool. Its empty arguments are intentional:
 the Kernel reads the actual user transcript and verifies the current turn itself.
@@ -33,7 +35,7 @@ export function validateElevenAgent(agent, config) {
     const problems = [];
     if (c?.realtime_model !== config.eleven.model) problems.push("Realtime voice model");
     if (!tool || tool.type !== "client" || tool.execution_mode !== "async" || !tool.expects_response) problems.push("ask_kernel async tool");
-    if (override?.prompt?.prompt !== true || override?.first_message !== true) problems.push("prompt/first-message overrides");
+    if (override?.prompt?.prompt !== true) problems.push("prompt override");
     const events = c?.conversation?.client_events ?? [];
     for (const name of ["audio", "user_transcript", "agent_response", "client_tool_call", "interruption"]) {
         if (!events.includes(name)) problems.push(`event ${name}`);
@@ -48,6 +50,7 @@ export function elevenAgentUpdate(agent, config, controlPrompt) {
     return {
         conversation_config: {
             realtime_model: config.eleven.model,
+            turn: { ...c.turn, turn_timeout: config.eleven.turnTimeoutSeconds ?? 30 },
             asr: { ...c.asr, user_input_audio_format: "pcm_16000" },
             tts: { ...c.tts, agent_output_audio_format: "pcm_24000" },
             conversation: { ...c.conversation, max_duration_seconds: config.eleven.maxSessionSeconds,
@@ -60,7 +63,7 @@ export function elevenAgentUpdate(agent, config, controlPrompt) {
         platform_settings: {
             ...platform,
             overrides: { ...platform?.overrides, conversation_config_override: { ...overrides,
-                agent: { ...overrides?.agent, first_message: true,
+                agent: { ...overrides?.agent,
                     prompt: { ...overrides?.agent?.prompt, prompt: true } } } },
         },
         version_description: "Connect Japanese Realtime conversation to the local Alice Kernel using async ask_kernel; preserve voice and access limits.",

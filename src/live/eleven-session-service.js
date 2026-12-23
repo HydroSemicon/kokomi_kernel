@@ -3,6 +3,32 @@ import { LiveSessionService, LiveError } from "./session-service.js";
 import { ELEVEN_VOICE_INSTRUCTIONS, KERNEL_TOOL_NAME, validateElevenAgent } from "./eleven-agent.js";
 import { textCost } from "./text-budget.js";
 
+export function isUnclearTranscript(text) {
+    const value = text.normalize("NFKC").replace(/[\s\p{P}]/gu, "");
+    return !value || /^(?:聞き取り不能|聞取不能|聞き取れず|音声不明瞭|無音|inaudible|unintelligible|unhearable|silence)+$/iu.test(value);
+}
+
+// Preserve PCM timing for provider turn detection. Keep 250 ms of quiet
+// consonants after speech, and retain short peaks even in quiet chunks.
+export function gateQuietPcm(session, base64, db) {
+    if (!Number.isFinite(db) || db >= 0 || !session.inputRate) return base64;
+    const pcm = Buffer.from(base64, "base64");
+    if (!pcm.length || pcm.length % 2) return base64;
+    const floor = 32768 * 10 ** (db / 20);
+    let power = 0, peak = 0;
+    for (let i = 0; i < pcm.length; i += 2) {
+        const sample = pcm.readInt16LE(i);
+        power += sample * sample;
+        peak = Math.max(peak, Math.abs(sample));
+    }
+    if (power >= floor * floor * pcm.length / 2 || peak >= floor * 5) {
+        session.tailSamples = session.inputRate / 4;
+    } else if (session.tailSamples > 0) {
+        session.tailSamples -= pcm.length / 2;
+    } else return pcm.fill(0).toString("base64");
+    return base64;
+}
+
 // The Kernel owns the provider connection. The browser can send microphone samples,
 // but cannot forge provider transcripts, tool calls, tool results or startup context.
 export class ElevenSessionService extends LiveSessionService {
@@ -51,7 +77,8 @@ export class ElevenSessionService extends LiveSessionService {
         try {
             const context = this.getContext();
             const prompt = `${await this.bootstrap()}\n\n${ELEVEN_VOICE_INSTRUCTIONS}\n${context.style}`;
-            const input = this.startupInput().flatMap((item) => item.content.map((part) => part.text)).join("\n\n");
+            const budget = Math.min(this.config.initialContextBudgetTokens, 24000 - textCost(prompt));
+            const input = this.startupInput(budget).flatMap((item) => item.content.map((part) => part.text)).join("\n\n");
             if (textCost(prompt) + textCost(input) > 24000) throw new LiveError(503, "Eleven startup context exceeds the conservative budget");
             const agent = await this.api(`/agents/${this.eleven.agentId}`);
             try { validateElevenAgent(agent, this.config); }
@@ -63,7 +90,7 @@ export class ElevenSessionService extends LiveSessionService {
                 sentMemories: new Set(this.startupMemoryIds ?? []), style: context.style,
                 stateSignature: context.facts, closing: false, finished: false, closeConfirmed: false,
                 initiation: { type: "conversation_initiation_client_data", conversation_config_override: {
-                    agent: { prompt: { prompt: `${prompt}\n\n${input}` }, first_message: this.eleven.firstMessage },
+                    agent: { prompt: { prompt: `${prompt}\n\n${input}` } },
                 } },
             };
             return { session_id: this.session.id, control_token: this.session.token,
@@ -94,7 +121,8 @@ export class ElevenSessionService extends LiveSessionService {
                 if (event.user_audio_chunk.length > 65536 || !/^[A-Za-z0-9+/]*={0,2}$/u.test(event.user_audio_chunk)) {
                     socket.close(1008, "Invalid audio chunk"); return;
                 }
-                if (!this.send(session, { user_audio_chunk: event.user_audio_chunk })) this.fail(session, "Audio connection is congested");
+                const audio = gateQuietPcm(session, event.user_audio_chunk, this.eleven.noiseFloorDb);
+                if (!this.send(session, { user_audio_chunk: audio })) this.fail(session, "Audio connection is congested");
             }
             // Browser tool results, contextual updates, text and provider events are never relayed.
         });
@@ -135,18 +163,22 @@ export class ElevenSessionService extends LiveSessionService {
                 .catch(() => this.fail(session, "Eleven event processing failed"));
         });
         socket.on("error", () => this.fail(session, "Eleven transport error"));
-        socket.on("close", (code) => {
+        socket.on("close", (code, reason) => {
             clearTimeout(session.connectTimer);
             session.transportClosed = true;
-            session.closeConfirmed = code === 1000 || code === 1001;
+            const rejected = code === 4300 && !session.providerId && !session.started;
+            if (rejected) session.failure = /daily limit/i.test(String(reason))
+                ? "Eleven の日次通話上限に達しました。Agent の Limits を確認してください。"
+                : "Eleven が通話開始を拒否しました（4300）。通話上限と同時接続数を確認してください。";
+            session.closeConfirmed = rejected || code === 1000 || code === 1001;
             session.client?.close(1000, "Conversation ended");
             this.onDiagnostic("eleven.closed", { sessionId: session.id, providerSessionId: session.providerId,
                 code, closeConfirmed: session.closeConfirmed });
             session.onClosed?.();
             this.events.finally(() => {
                 session.finished = true;
-                if (this.session === session && !session.closing) this.setStatus(session.closeConfirmed ? "idle" : "error",
-                    session.closeConfirmed ? null : "Eleven closed without a normal close handshake; final usage is unavailable");
+                if (this.session === session && !session.closing) this.setStatus(session.closeConfirmed && !session.failure ? "idle" : "error",
+                    session.failure ?? (session.closeConfirmed ? null : "Eleven closed without a normal close handshake; final usage is unavailable"));
                 this.onFlush();
             }).catch(() => {});
         });
@@ -186,6 +218,7 @@ export class ElevenSessionService extends LiveSessionService {
             }
             clearTimeout(session.connectTimer);
             session.providerId = metadata.conversation_id;
+            session.inputRate = Number(metadata.user_input_audio_format.slice(4));
             session.started = true;
             session.startedAt = this.clock();
             this.toClient(session, event);
@@ -200,9 +233,15 @@ export class ElevenSessionService extends LiveSessionService {
             const data = user ? event.user_transcription_event : event.agent_response_event;
             const text = user ? data?.user_transcript : data?.agent_response;
             if (typeof text !== "string" || text.length > 16000) return;
+            // Neither an echoed sensor cue nor an ASR placeholder is user evidence.
+            if (user && (text.trim().startsWith("【カーネル通知】") || isUnclearTranscript(text))) {
+                session.nonSpeech = true;
+                return;
+            }
             const id = `${event.type}:${data.event_id ?? randomUUID()}`;
             if (session.seen.has(id)) return;
             session.seen.add(id);
+            if (user && text.trim()) session.nonSpeech = false;
             if (session.seen.size > 10000) session.seen.delete(session.seen.values().next().value);
             const offset = Math.max(0, this.clock() - session.startedAt);
             const entry = await this.conversations.append({ sessionId: session.id, role: user ? "user" : "assistant",
@@ -229,6 +268,11 @@ export class ElevenSessionService extends LiveSessionService {
     handleTool(session, call) {
         if (!call || typeof call.tool_call_id !== "string" || call.tool_call_id.length > 200) return;
         if (session.tools.has(call.tool_call_id)) return;
+        if (session.nonSpeech) {
+            this.send(session, { type: "client_tool_result", tool_call_id: call.tool_call_id,
+                result: "音声以外の通知から操作はできません。", is_error: true });
+            return;
+        }
         const task = { sessionId: session.id, revision: session.revision, createdAt: this.clock(),
             delegationId: call.tool_call_id, offsetMs: this.clock() - session.startedAt,
             userEntryId: this.conversations.recent(session.id, this.config.backendHistoryMessages)

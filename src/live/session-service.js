@@ -93,7 +93,7 @@ export class LiveSessionService {
         } finally { this.creating = false; }
     }
 
-    startupInput() {
+    startupInput(budget = this.config.initialContextBudgetTokens) {
         const parts = [];
         const recent = this.conversations.recent(null, this.config.initialHistoryMessages)
             .filter((item) => !hasEnvironmentReading(item.text));
@@ -111,8 +111,8 @@ export class LiveSessionService {
             + "以前の依頼や検索は終了しており、現在進行中の作業として引き継ぎません。"
             + "日本語で短く挨拶して、ユーザーの新しい発話を待ってください。"
             + "過去の返答の続きを話したり、まだ調べている・確認中と伝えたりしないでください。"
-            + "過去の話題は、ユーザーが改めて話題にしたときに参考にしてください。";
-        let remaining = this.config.initialContextBudgetTokens - textCost(boundary) - 64;
+            + "保存済みの実会話の話題は、ユーザーが改めて話題にしたときに参考にしてください。";
+        let remaining = budget - textCost(boundary) - 64;
         if (remaining < 64) throw new LiveError(503, "Live startup context budget is too small for the session boundary");
         parts.push(`保存済みの参考記録（過去の発話は今回の依頼ではありません）:\n前回の要約: ${summary}\n`
             + `現在の身体状態: ${this.getContext().facts}`);

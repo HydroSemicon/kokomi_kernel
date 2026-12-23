@@ -22,7 +22,7 @@ async function waitFor(condition) {
     assert.ok(condition(), "Expected condition was not reached");
 }
 async function fixture(t, { delegate, invalidAgent = false } = {}) {
-    const folder = await fs.mkdtemp(path.join(os.tmpdir(), "kokomi-eleven-"));
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), "alice-eleven-"));
     const journal = new ConversationStore({ filePath: path.join(folder, "conversation.jsonl"), checkpointPath: path.join(folder, "checkpoint.json") });
     await journal.initialize();
     const calls = [];

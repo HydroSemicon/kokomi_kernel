@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { elevenAgentUpdate, validateElevenAgent } from "../src/live/eleven-agent.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const config = JSON.parse(await fs.readFile(process.env.KOKOMI_CONFIG_PATH ?? path.join(root, "config.json"), "utf8"));
+const config = JSON.parse(await fs.readFile((process.env.ALICE_CONFIG_PATH ?? process.env.KOKOMI_CONFIG_PATH) ?? path.join(root, "config.json"), "utf8"));
 const key = process.env.ELEVENLABS_API_KEY;
 if (!key) throw new Error("Set ELEVENLABS_API_KEY in the local .env (ElevenAgents Read/Write)");
 const endpoint = `${config.live.eleven.apiBaseUrl}/agents/${config.live.eleven.agentId}`;

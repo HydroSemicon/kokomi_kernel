@@ -63,6 +63,6 @@ export function elevenAgentUpdate(agent, config, controlPrompt) {
                 agent: { ...overrides?.agent, first_message: true,
                     prompt: { ...overrides?.agent?.prompt, prompt: true } } } },
         },
-        version_description: "Connect Japanese Realtime conversation to the local Kokomi Kernel using async ask_kernel; preserve voice and access limits.",
+        version_description: "Connect Japanese Realtime conversation to the local Alice Kernel using async ask_kernel; preserve voice and access limits.",
     };
 }

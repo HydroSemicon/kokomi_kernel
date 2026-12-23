@@ -10,7 +10,7 @@ import { LlmResponseProtocol } from "../src/protocol/llm-response.js";
 const config = JSON.parse(await fs.readFile(new URL("../config.json", import.meta.url), "utf8"));
 
 test("diagnostics correlate provider metadata and rejected evidence counts without writing content", async (t) => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "kokomi-api-diagnostics-"));
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "alice-api-diagnostics-"));
     const filePath = path.join(directory, "diagnostics.jsonl");
     t.after(async () => {
         await fs.rm(filePath, { force: true });

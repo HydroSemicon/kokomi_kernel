@@ -35,7 +35,7 @@ test("BEATs accepts only finalized, bounded cough events and namespaces observat
 });
 
 test("switch persists, repeated events deduplicate, bursts record without repeated reactions, and stale events expire", async (t) => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "kokomi-cough-"));
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "alice-cough-"));
     t.after(() => fs.rm(directory, { recursive: true, force: true }));
     let now = Date.now();
     const accepted = new Set();
@@ -261,7 +261,7 @@ test("cough reaction uses the existing backend and Live delivery, cancels late r
 });
 
 test("detector command uses explicit local artifacts and refuses a multi-class configuration", async (t) => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "kokomi-beats-command-"));
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "alice-beats-command-"));
     t.after(() => fs.rm(directory, { recursive: true, force: true }));
     for (const file of ["python", "head.npz", "checkpoints/BEATs_iter3+_AS2M.pt", "vendor/unilm/beats/BEATs.py"]) {
         await fs.mkdir(path.dirname(path.join(directory, file)), { recursive: true });

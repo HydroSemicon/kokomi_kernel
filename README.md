@@ -217,7 +217,7 @@ The Kernel sends one compact object per cognitive turn:
 
 Optional blocks are omitted when empty. High-volume provenance remains in Kernel storage; the LLM receives a compact projection sufficient for the current decision.
 
-Persona files and legacy persona settings are not used. Cognitive contexts carry no persona ID or version.
+Cognitive contexts carry no persona ID or version. Legacy persona settings are unused.
 
 ### Turn correlation
 
@@ -302,7 +302,7 @@ An unfinished intention recovered after restart becomes an explicit unknown/inte
 
 The default `config.live.provider: "elevenlabs"` uses the previously created Japanese Eleven Realtime
 Mini agent and its existing voice. The Kernel retains OpenAI Responses (`gpt-6-luna`) for audited
-control JSON, image analysis, web search and memory extraction/review. No persona file is loaded.
+control JSON, image analysis, web search and memory extraction/review. An optional local voice profile is scoped to Eleven startup.
 The full `control_prompt.md`, selected past records, a new-session boundary and qualitative body
 context are supplied before the voice agent speaks. An asynchronous `ask_kernel` tool requests
 backend work while ordinary conversation continues. Browser tool results and fabricated transcripts

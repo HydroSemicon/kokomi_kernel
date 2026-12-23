@@ -108,7 +108,7 @@
             "apiBaseUrl": "https://api.elevenlabs.io/v1/convai",
             "maxSessionSeconds": 600,
             "toolTimeoutSeconds": 120,
-            "firstMessage": "こんにちは。今日はどんな話をしようか。"
+            "firstMessage": "あっ、先輩！ お疲れさまですっ。"
         },
         "model": "gpt-live-1.1",
         "voice": "harema",

@@ -402,6 +402,13 @@ liveService = new ConversationService({
     onDiagnostic: logApi,
     bootstrap: async () => {
         const searchNotice = config.responses.webSearchEnabled ? "" : "\nこのセッションでは公開 Web 検索は利用できません。";
+        const local = path.join(path.dirname(path.resolve(repositoryDirectory, config.live.conversationPath)), "voice-profile.md");
+        if (ELEVEN_ENABLED && fs.existsSync(local)) {
+            const profile = fs.readFileSync(local, "utf8").trim();
+            if (profile) return `Execution role: Live voice frontend.\n\n${controlInstructions.replace(
+                "No character/persona configuration is in use.", "Use the local voice profile below for conversational delivery only."
+            )}${searchNotice}\n\n${profile}`;
+        }
         return `Execution role: Live voice frontend.\n\n${controlInstructions}${searchNotice}`;
     },
     getContext: liveBodyContext,

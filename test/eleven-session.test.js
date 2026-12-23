@@ -161,6 +161,7 @@ test("Eleven preflight validates full startup before opening a billable connecti
     assert.match(text, /新しい音声会話/);
     assert.ok(!text.includes("FORGED STARTUP"));
     assert.ok(!text.includes("人格設定:"));
+    await waitFor(() => f.clientEvents.some((event) => event.type === "conversation_initiation_metadata"));
     assert.equal(f.clientEvents[0].type, "conversation_initiation_metadata");
     const result = await f.service.stop(owner.control_token);
     assert.equal(result.closeConfirmed, true);

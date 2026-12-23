@@ -243,6 +243,7 @@ export class ElevenSessionService extends LiveSessionService {
             const id = `${event.type}:${data.event_id ?? randomUUID()}`;
             if (session.seen.has(id)) return;
             session.seen.add(id);
+            session.lastSpeechAt = this.clock();
             if (user && text.trim()) session.nonSpeech = false;
             if (session.seen.size > 10000) session.seen.delete(session.seen.values().next().value);
             const offset = Math.max(0, this.clock() - session.startedAt);
@@ -265,6 +266,27 @@ export class ElevenSessionService extends LiveSessionService {
         } else if (["interruption", "vad_score", "agent_response_correction", "agent_response_metadata", "agent_speaker"].includes(event.type)) {
             this.toClient(session, event);
         }
+    }
+
+    canRemark() {
+        const s = this.session;
+        if (!s) return false;
+        return this.status === "active" && !s.closing && !s.finished
+            && this.clock() - Math.max(s.lastSpeechAt ?? s.startedAt, s.lastCueAt ?? 0)
+                >= (this.eleven.remarkGapMs ?? 8000);
+    }
+
+    requestRemark(result, context) {
+        const session = this.session;
+        if (!session?.started || session.finished || session.closing || this.status !== "active") return false;
+        if (!this.canRemark()) return false;
+        session.remarkCue = "【カーネル通知】自発発話。操作は禁止。 発話案：" + result;
+        const sent = this.send(session, { type: "user_message", text: session.remarkCue });
+        if (sent) {
+            session.nonSpeech = true;
+            session.lastCueAt = this.clock();
+        }
+        return sent;
     }
 
     requestCoughCheckIn() {

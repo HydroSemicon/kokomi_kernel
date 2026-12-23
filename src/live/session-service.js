@@ -287,7 +287,7 @@ export class LiveSessionService {
         if (!session || this.status !== "active" || session.closing) return;
         while (session.pendingResults.length) {
             const pending = session.pendingResults[0];
-            if (pending.task && !this.isCurrent(pending.task)) { session.pendingResults.shift(); continue; }
+            if (pending.valid?.() === false || (pending.task && !this.isCurrent(pending.task))) { session.pendingResults.shift(); continue; }
             if (!this.append("commentary", pending.content, pending.task?.delegationId ?? null)) return;
             session.pendingResults.shift();
         }
@@ -308,7 +308,7 @@ export class LiveSessionService {
         }
     }
 
-    deliverResult(content, task = null) {
+    deliverResult(content, task = null, valid = () => true) {
         const session = this.session;
         if (!session || session.closing || session.finished || this.status !== "active"
             || (task && !this.isCurrent(task))) return false;
@@ -318,7 +318,7 @@ export class LiveSessionService {
             return false;
         }
         if (!session.pendingResults.some((item) => item.content === content && item.task?.delegationId === task?.delegationId)) {
-            session.pendingResults.push({ content, task });
+            session.pendingResults.push({ content, task, valid });
         }
         return true;
     }

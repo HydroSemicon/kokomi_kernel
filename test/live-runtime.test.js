@@ -339,6 +339,43 @@ test("typed control uses Responses, attaches a snapshot, rejects mismatched turn
         [{ url: "https://example.com/result", title: "公開資料" }]);
 });
 
+test("arrival and touch request one immediate read-only review per stimulus", async t => {
+    const calls = [];
+    const base = await startKernel(t, { key:"test-key", configure(config) {
+        config.behavior.spontaneous.interval_ms = 60000;
+    }, route:async (req,res) => {
+        if (req.url !== "/responses") return false;
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        const context = JSON.parse(JSON.parse(Buffer.concat(chunks)).input[0].content[0].text);
+        calls.push(context);
+        const text = JSON.stringify({turn_id:context.turn_id,result:null,actions:[],requests:[]});
+        res.end(JSON.stringify({status:"completed",output:[{type:"message",role:"assistant",status:"completed",
+            content:[{type:"output_text",text}]}]}));
+        return true;
+    }});
+    const post = async (path,event) => {
+        const response = await fetch(base+path,{method:"POST",headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({event:{...event,timestamp:new Date().toISOString()}})});
+        assert.equal(response.status,200);
+    };
+    const wait = async count => {
+        const deadline = Date.now()+900;
+        while (calls.length < count && Date.now()<deadline) await new Promise(r=>setTimeout(r,10));
+        assert.equal(calls.length,count);
+    };
+    await post("/yolo_event",{event_id:"arrival",source:"deepsort",type:"person_unknown",
+        track_id:"1",message:"arrival",identity:{status:"unknown",person_id:null,name:null,distance:null,threshold:0.6}});
+    await wait(1);
+    const touch = {source:"touch",sensor_id:"touch_01",type:"touch_started"};
+    await post("/touch_sensor_input",touch);
+    await wait(2);
+    await post("/touch_sensor_input",touch);
+    await new Promise(r=>setTimeout(r,1100));
+    assert.deepEqual(calls.map(c=>[c.trigger.type,c.behavior_proposals?.[0]?.kind]),[
+        ["system.spontaneous_tick","social.greet_arrival"],["system.spontaneous_tick","social.respond_to_touch"]]);
+});
+
 test("BEATs HTTP cough notifications reach Responses and active Live once, with console OFF suppressing input", async (t) => {
     const contexts = [];
     const liveEvents = [];

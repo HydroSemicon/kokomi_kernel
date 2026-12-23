@@ -1,3 +1,4 @@
+import { PRESENT_SOCIAL_FACTOR } from "./drive-system.js";
 import { randomUUID } from "crypto";
 
 export class SpontaneousBehaviorEngine {
@@ -5,16 +6,26 @@ export class SpontaneousBehaviorEngine {
         this.clock = clock;
         this.proposalTtlMs = proposalTtlMs;
         this.cooldowns = {
+            social_contact_ms: cooldowns.social_contact_ms ?? 300_000,
             greet_person_ms: cooldowns.greet_person_ms ?? 120_000,
             respond_to_touch_ms: cooldowns.respond_to_touch_ms ?? 10_000,
             mention_temperature_ms: cooldowns.mention_temperature_ms ?? 900_000,
             mention_darkness_ms: cooldowns.mention_darkness_ms ?? 900_000,
             homeostasis_ms: cooldowns.homeostasis_ms ?? 300_000,
         };
-        this.lastEmittedAt = new Map();
+        this.silenceMs = cooldowns.silence_ms ?? 10_000;
+        this.nextAllowed = new Map();
     }
 
-    evaluate({ observation, world, drives = {} }) {
+    complete(proposals, decision) {
+        const now = this.clock();
+        for (const { cooldown_key: key } of proposals) {
+            const duration = this.cooldowns[key + "_ms"];
+            this.nextAllowed.set(key, now + (decision === "silent" ? Math.min(this.silenceMs, duration) : duration));
+        }
+    }
+
+    evaluate({ observation, world, drives = {}, periodic = false, social = false }) {
         const candidates = [];
         const personPresent = world.room.is_occupied.value === true;
 
@@ -38,11 +49,19 @@ export class SpontaneousBehaviorEngine {
             }));
         }
 
+        // In an occupied room the drive is scaled to 0..0.35. Compare to
+        // 75% of that range without changing the reported need.
+        if (social && personPresent && drives.needs.social_contact >= 0.75 * PRESENT_SOCIAL_FACTOR) {
+            candidates.push(this.#candidate({ kind: "homeostasis.consider_regulation", priority: 76,
+                cooldownKey: "social_contact", reason: "sustained_social_contact_need",
+                context: { drive: { name: "social_contact", level: drives.needs.social_contact } } }));
+        }
+        if (!periodic) return candidates.filter(Boolean);
         const thermal = world.environment.thermal_condition.value;
         if (personPresent && ["cold", "hot"].includes(thermal)) {
             candidates.push(this.#candidate({
                 kind: "environment.mention_temperature",
-                priority: thermal === "hot" ? 62 : 55,
+                priority: thermal === "hot" ? 75 : 70,
                 cooldownKey: "mention_temperature",
                 reason: `room_is_${thermal}`,
                 context: { thermal_condition: thermal },
@@ -59,7 +78,8 @@ export class SpontaneousBehaviorEngine {
             }));
         }
 
-        const dominantDrive = drives.dominant?.[0];
+        const dominantDrive = drives.dominant?.find(d => !["physical_stability_need", "motion_load",
+            "thermal_comfort", "social_contact"].includes(d.name));
         if (dominantDrive?.level >= 0.75) {
             candidates.push(this.#candidate({
                 kind: "homeostasis.consider_regulation",
@@ -75,16 +95,13 @@ export class SpontaneousBehaviorEngine {
 
     #candidate({ kind, priority, cooldownKey, reason, context }) {
         const nowMs = this.clock();
-        const cooldownMs = this.cooldowns[`${cooldownKey}_ms`];
-        const lastAt = this.lastEmittedAt.get(cooldownKey) ?? -Infinity;
-        if (nowMs - lastAt < cooldownMs) return null;
-        this.lastEmittedAt.set(cooldownKey, nowMs);
+        if (nowMs < (this.nextAllowed.get(cooldownKey) ?? 0)) return null;
         return {
             id: `proposal_${randomUUID()}`,
             kind,
             priority,
             created_at: new Date(nowMs).toISOString(),
-            expires_at: new Date(nowMs + this.proposalTtlMs).toISOString(),
+            expires_at: new Date(nowMs + (cooldownKey === "imu_impact" ? Math.min(6000, this.proposalTtlMs) : this.proposalTtlMs)).toISOString(),
             cooldown_key: cooldownKey,
             reason,
             context,

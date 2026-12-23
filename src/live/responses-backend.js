@@ -121,9 +121,10 @@ export class ResponsesBackend {
             reportAudit("turn_id_mismatch");
             throw new Error("Responses turn_id did not match the request");
         }
-        // The API schema uses null for optional values. The kernel contract omits them.
+        // Preserve explicit silence until audit so a missing result cannot imply silence.
+        const spontaneous = context.task === "live_control" && context.trigger?.type === "system.spontaneous_tick";
         if (context.task === "live_control") {
-            if (payload.result === null) delete payload.result;
+            if (!spontaneous && payload.result === null) delete payload.result;
             if (Array.isArray(payload.requests)) for (const request of payload.requests) {
                 if (request?.type === "kernel_query" && request.params?.query === null) delete request.params.query;
             }
@@ -133,9 +134,9 @@ export class ResponsesBackend {
             try { payload = decode(payload); }
             catch (error) { reportAudit("invalid_evidence_refs", details); throw error; }
         }
-        const audit = this.audit(payload, { task: context.task });
+        const audit = this.audit(payload, { task: context.task, spontaneous });
         const outcome = audit.ok ? "accepted" : /evidence_event_ids/u.test(audit.reason) ? "invalid_evidence_ids" : "rejected";
-        reportAudit(outcome, details);
+        reportAudit(outcome, { ...details, ...(audit.silent ? { decision: "silence" } : {}) });
         if (!audit.ok) throw new Error(`Responses output rejected: ${audit.reason}`);
         return audit.payload;
     }

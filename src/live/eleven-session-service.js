@@ -280,7 +280,10 @@ export class ElevenSessionService extends LiveSessionService {
         const session = this.session;
         if (!session?.started || session.finished || session.closing || this.status !== "active") return false;
         if (!this.canRemark()) return false;
-        session.remarkCue = "【カーネル通知】自発発話。操作は禁止。 発話案：" + result;
+        const body = context.behavior_proposals?.some(p => p.kind === "body.consider_stability");
+        const cue = body ? "あなた自身の機体の観測です。先輩の姿勢や体調には言及せず、私の体を主語にしてください。"
+            + JSON.stringify(context.self?.body) : "";
+        session.remarkCue = "【カーネル通知】自発発話。操作は禁止。" + cue + " 発話案：" + result;
         const sent = this.send(session, { type: "user_message", text: session.remarkCue });
         if (sent) {
             session.nonSpeech = true;

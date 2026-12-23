@@ -43,6 +43,7 @@ async function startKernel(t, { key = "", route = null, configure = () => {}, on
     config.live.conversationPath = path.join(folder, "conversation.jsonl");
     config.live.provider = provider;
     config.live.checkpointPath = path.join(folder, "checkpoint.json");
+    config.imu.enabled = false;
     config.sensors.bme280Url = `${deviceUrl}/environment`;
     config.sensors.brightnessUrl = `${deviceUrl}/brightness`;
     config.responses.url = `${deviceUrl}/responses`;
@@ -387,6 +388,42 @@ test("arrival and touch request one immediate read-only review per stimulus", as
     await new Promise(r=>setTimeout(r,1100));
     assert.deepEqual(calls.map(c=>[c.trigger.type,c.behavior_proposals?.[0]?.kind]),[
         ["system.spontaneous_tick","social.greet_arrival"],["system.spontaneous_tick","social.respond_to_touch"]]);
+});
+
+test("HAL motion reaches the console without a browser and expires after disconnect", async t => {
+    const base = await startKernel(t, {
+        configure(config) {
+            config.imu.enabled = true;
+            config.dashboard.poseMonitorUrl = config.live.apiBaseUrl + "/";
+        },
+        route(req, res) {
+            if (req.url === "/api/status") {
+                res.end(JSON.stringify({status:"ok", age_s:0, latest:{boot_id:"sim", monotonic_s:0.7}}));
+                return true;
+            }
+            if (req.url !== "/api/stream") return false;
+            const now = Date.now() + 5000;
+            for (let i = 0; i <= 35; i++) {
+                const sample = { type:"pose", boot_id:"sim", seq:i, monotonic_s:i/50,
+                    unix_s:(now - (35-i)*20)/1000, sample_hz:50,
+                    motion:{ gravity_m_s2:[0,0,9.81], gyro_rad_s:[0,0,0],
+                        acceleration_m_s2:[0,0,9.81], linear_acceleration_m_s2:[4*Math.sin(i/2),0,0] } };
+                res.write(JSON.stringify(sample) + "\n");
+            }
+            res.end();
+            return true;
+        },
+    });
+    const read = async () => (await (await fetch(base + "/api/dashboard/status")).json()).behavior;
+    let snapshot;
+    for (let i = 0; i < 30; i++) {
+        snapshot = await read();
+        if (snapshot.world.body?.motion === "shaking") break;
+        await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.equal(snapshot.drives.needs.physical_stability_need, 1);
+    await new Promise(resolve => setTimeout(resolve, 1100));
+    assert.equal((await read()).state.imu.status, "stale");
 });
 
 test("BEATs HTTP cough notifications reach Responses and active Live once, with console OFF suppressing input", async (t) => {

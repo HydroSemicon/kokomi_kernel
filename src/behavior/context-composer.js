@@ -13,6 +13,7 @@ export class ContextComposer {
             trigger: compactTrigger(trigger),
             state: projectState(state),
             world: projectWorld(world),
+            ...(world.body ? { self: { body: describeBody(world.body) } } : {}),
         };
 
         const qualitativeMemories = memories.filter((memory) => !hasEnvironmentReading(memory.content));
@@ -122,6 +123,14 @@ function projectState(state) {
     return {
         perception,
         interaction,
+    };
+}
+
+export function describeBody(body) {
+    return {
+        subject: "self", source: "robot_imu",
+        posture: body.posture === "severe" ? "severely_tilted" : body.posture,
+        motion: body.motion, physical_stability_need: body.stability, motion_load: body.load,
     };
 }
 

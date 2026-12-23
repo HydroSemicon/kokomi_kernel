@@ -1,3 +1,4 @@
+import { describeBody } from "./context-composer.js";
 import { PRESENT_SOCIAL_FACTOR } from "./drive-system.js";
 import { randomUUID } from "crypto";
 
@@ -6,6 +7,10 @@ export class SpontaneousBehaviorEngine {
         this.clock = clock;
         this.proposalTtlMs = proposalTtlMs;
         this.cooldowns = {
+            imu_shake_ms: cooldowns.imu_shake_ms ?? 30_000,
+            imu_tilt_ms: cooldowns.imu_tilt_ms ?? 30_000,
+            imu_impact_ms: cooldowns.imu_impact_ms ?? 30_000,
+            imu_load_ms: cooldowns.imu_load_ms ?? 30_000,
             social_contact_ms: cooldowns.social_contact_ms ?? 300_000,
             greet_person_ms: cooldowns.greet_person_ms ?? 120_000,
             respond_to_touch_ms: cooldowns.respond_to_touch_ms ?? 10_000,
@@ -49,6 +54,11 @@ export class SpontaneousBehaviorEngine {
             }));
         }
 
+        if (observation.type === "sensor.imu_sample" && world.body) {
+            if (observation.payload.impact) candidates.push(this.#body(world, "impact"));
+            if (world.body.motion === "shaking") candidates.push(this.#body(world, "shake"));
+            if (["severe", "inverted"].includes(world.body.posture)) candidates.push(this.#body(world, "tilt"));
+        }
         // In an occupied room the drive is scaled to 0..0.35. Compare to
         // 75% of that range without changing the reported need.
         if (social && personPresent && drives.needs.social_contact >= 0.75 * PRESENT_SOCIAL_FACTOR) {
@@ -57,6 +67,9 @@ export class SpontaneousBehaviorEngine {
                 context: { drive: { name: "social_contact", level: drives.needs.social_contact } } }));
         }
         if (!periodic) return candidates.filter(Boolean);
+        if (world.body?.load === "high" && world.body.stability !== "high") {
+            candidates.push(this.#body(world, "load"));
+        }
         const thermal = world.environment.thermal_condition.value;
         if (personPresent && ["cold", "hot"].includes(thermal)) {
             candidates.push(this.#candidate({
@@ -91,6 +104,15 @@ export class SpontaneousBehaviorEngine {
         }
 
         return candidates.filter(Boolean);
+    }
+
+    #body(world, stimulus) {
+        return this.#candidate({
+            kind: "body.consider_stability", priority: stimulus === "load" ? 75 : 90,
+            cooldownKey: "imu_" + stimulus, reason: stimulus === "impact" ? "impact_candidate" : "imu_" + stimulus,
+            context: { ...describeBody(world.body), desired_state: "upright_and_quiet",
+                available_strategy: "request_assistance_for_self", speech_required: false },
+        });
     }
 
     #candidate({ kind, priority, cooldownKey, reason, context }) {

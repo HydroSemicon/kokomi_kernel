@@ -150,6 +150,12 @@ export class BehaviorArchitecture {
             }
             return (drives.needs[name] ?? drives.external[name]?.level) >= 0.75;
         }
+        case "body.consider_stability":
+            if (!world.body) return false;
+            if (proposal.reason === "impact_candidate") return true;
+            if (proposal.reason === "imu_shake") return world.body.motion === "shaking";
+            if (proposal.reason === "imu_tilt") return ["severe", "inverted"].includes(world.body.posture);
+            return world.body.load === "high" && world.body.stability !== "high";
         default: return true;
         }
     }

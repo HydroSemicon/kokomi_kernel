@@ -277,6 +277,8 @@ td { border-top: 1px solid var(--line); }
 .observations { margin-bottom: 2rem; }
 .sensor-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 1.5rem; }
 .sensor-grid .sensor-card:nth-child(odd) { border-left: none; }
+#body-measures > div { padding-block: .5rem; flex-wrap: wrap; gap: .25rem .75rem; }
+#body-measures dd { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 #pose-heading { scroll-margin-top: 6rem; }
 .sensor-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem; }
 .sensor-value strong { font-size: 1.75rem; }

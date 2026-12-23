@@ -127,7 +127,7 @@ function renderSensors(snapshot) {
 }
 
 function renderServices(snapshot) {
-    const ordered = ["kernel", "responses", "live", "bme280", "brightness", "beats", "actuators", "vision", "faceMemory"];
+    const ordered = ["kernel", "responses", "live", "bme280", "brightness", "imu", "beats", "actuators", "vision", "faceMemory"];
     const services = ordered.map((id) => snapshot.services.find((item) => item.id === id)).filter(Boolean);
     $("#service-count").textContent = `${services.length}件`;
     $("#service-list").innerHTML = services.map((service) => `<div class="service-row">
@@ -214,6 +214,25 @@ function renderCognition(snapshot) {
     const world = behavior.world || {};
     const drives = behavior.drives || {};
     const needs = drives.needs || {};
+    const imu = behavior.state?.imu;
+    const sample = imu?.status === "known" ? imu.value : null;
+    const missing = imu?.status === "stale" ? "期限切れ" : "未取得";
+    const number = (v, digits, unit) => Number.isFinite(v) ? v.toFixed(digits) + unit : "—";
+    const xyz = (v, unit) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)
+        ? v.map(x => x.toFixed(2)).join(" / ") + unit : "—";
+    $("#body-measures").innerHTML = sample ? `
+        <div><dt>傾斜角 / 取得周波数</dt><dd>${sample.confirmed ? number(sample.tilt_deg,0,"°") : "基準未確認"} / ${number(sample.hz,0," Hz")}</dd></div>
+        <div><dt>重力 XYZ</dt><dd>${xyz(sample.gravity," m/s²")}</dd></div>
+        <div><dt>線形加速度 XYZ</dt><dd>${xyz(sample.linear_acceleration," m/s²")}</dd></div>
+        <div><dt>角速度 XYZ</dt><dd>${xyz(sample.angular_velocity," rad/s")}</dd></div>
+        <div><dt>角速度実効値</dt><dd>${number(sample.angular_rms,3," rad/s")}</dd></div>
+        <div><dt>校正（0〜3）</dt><dd>加速度 ${number(sample.calibration?.accel,0,"")} ／ ジャイロ ${number(sample.calibration?.gyro,0,"")}</dd></div>
+        <div><dt>加速度実効値（全件）</dt><dd>${number(sample.acceleration_rms,3," m/s²")}</dd></div>
+        <div><dt>加速度実効値（整合分）</dt><dd>${number(sample.consistent_rms,3," m/s²")}</dd></div>
+        <div><dt>加速度の整合率（約0.5秒）</dt><dd>${Number.isFinite(sample.consistent_ratio) ? number(100*sample.consistent_ratio,1,"%") : "—"}</dd></div>`
+        : `<div><dt>IMU</dt><dd>${missing}</dd></div>`;
+    const poses = { upright:"通常", tilted:"傾斜", severe:"大きな傾斜", inverted:"倒立" };
+    const motions = { quiet:"静穏", moving:"運動中", shaking:"強い揺れ" };
     const social = snapshot.social || {};
     const gate = snapshot.actionGate || {};
     const persistence = snapshot.persistence || {};
@@ -231,6 +250,7 @@ function renderCognition(snapshot) {
                 <div><dt>在室</dt><dd>${escapeHtml(factValue(world.room?.is_occupied))}</dd></div>
                 <div><dt>温熱環境</dt><dd>${escapeHtml(factValue(world.environment?.thermal_condition, { comfortable: "快適", warm: "暖かい", hot: "暑い", cold: "寒い" }))}</dd></div>
                 <div><dt>照明環境</dt><dd>${escapeHtml(factValue(world.environment?.lighting_condition, { dark: "暗い", normal: "標準", bright: "明るい" }))}</dd></div>
+                <div><dt>自己身体の姿勢・動き</dt><dd>${sample && world.body ? escapeHtml((sample.confirmed ? poses[world.body.posture] || "判定中" : "基準未確認") + " / " + (motions[world.body.motion] || "判定中")) : missing}</dd></div>
                 <div><dt>会話音声</dt><dd>${escapeHtml(factValue(world.activity?.someone_is_talking))}</dd></div>
             </dl>
         </article>
@@ -239,6 +259,8 @@ function renderCognition(snapshot) {
             <div class="drive-list">
                 <div><span>温熱快適性</span>${meter(needs.thermal_comfort)}</div>
                 <div><span>社会的接触</span>${meter(needs.social_contact)}</div>
+                <div><span>安定化欲求</span>${meter(needs.physical_stability_need)}</div>
+                <div><span>動揺負荷</span>${meter(needs.motion_load)}</div>
                 <div><span>感覚休息</span>${meter(needs.sensory_rest)}</div>
             </div>
             <p class="card-note">外部入力による人工生理状態 ${Object.keys(drives.external || {}).length}件 · 高優先欲求 ${(drives.dominant || []).length}件</p>
@@ -409,6 +431,11 @@ function connectEventStream() {
         state.snapshot.generatedAt = new Date().toISOString();
         renderSystemStatus(state.snapshot);
         renderServices(state.snapshot);
+    });
+    stream.addEventListener("behavior", (event) => {
+        if (!state.snapshot) return;
+        state.snapshot.behavior = JSON.parse(event.data);
+        renderCognition(state.snapshot);
     });
     stream.addEventListener("sensors", (event) => {
         if (!state.snapshot) return;

@@ -78,6 +78,9 @@ export class DriveSystem {
         }
 
         const needs = {
+            ...(state.imu?.status === "known" ? {
+                physical_stability_need: state.imu.value.need, motion_load: state.imu.value.load,
+            } : {}),
             thermal_comfort: round(thermalNeed),
             social_contact: round(socialNeed),
             sensory_rest: round(sensoryRestNeed),

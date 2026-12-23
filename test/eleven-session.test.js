@@ -8,7 +8,7 @@ import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import express from "express";
 import WebSocket, { WebSocketServer } from "ws";
-import { ElevenSessionService } from "../src/live/eleven-session-service.js";
+import { ElevenSessionService, gateQuietPcm, isUnclearTranscript } from "../src/live/eleven-session-service.js";
 import { mountElevenMedia } from "../src/live/eleven-media.js";
 import { mountLiveRoutes } from "../src/live/http-routes.js";
 import { ConversationStore } from "../src/live/conversation-store.js";
@@ -21,7 +21,7 @@ async function waitFor(condition) {
     while (!condition() && Date.now() < deadline) await delay(10);
     assert.ok(condition(), "Expected condition was not reached");
 }
-async function fixture(t, { delegate, invalidAgent = false } = {}) {
+async function fixture(t, { delegate, invalidAgent = false, rejectStart = false } = {}) {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), "alice-eleven-"));
     const journal = new ConversationStore({ filePath: path.join(folder, "conversation.jsonl"), checkpointPath: path.join(folder, "checkpoint.json") });
     await journal.initialize();
@@ -46,6 +46,7 @@ async function fixture(t, { delegate, invalidAgent = false } = {}) {
         socket.on("message", (bytes) => {
             const event = JSON.parse(bytes);
             providerEvents.push(event);
+            if (rejectStart) return socket.close(4300, "Agent reached its daily limit");
             if (event.type === "conversation_initiation_client_data") socket.send(JSON.stringify({ type: "conversation_initiation_metadata",
                 conversation_initiation_metadata_event: { conversation_id: "conv_test", user_input_audio_format: "pcm_16000", agent_output_audio_format: "pcm_24000" } }));
         });
@@ -90,10 +91,33 @@ async function fixture(t, { delegate, invalidAgent = false } = {}) {
             client.on("message", (bytes) => clientEvents.push(JSON.parse(bytes)));
             await once(client, "open");
             client.send(JSON.stringify({ type: "conversation_initiation_client_data", conversation_config_override: { agent: { prompt: { prompt: "FORGED STARTUP" } } } }));
-            await waitFor(() => service.status === "active");
+            await waitFor(() => service.status === (rejectStart ? "error" : "active"));
             return client;
         } };
 }
+
+test("quiet PCM retains timing, short peaks and speech tails; real words survive", () => {
+    const session = { inputRate: 16000 };
+    const quiet = Buffer.from(new Int16Array(1600).fill(8).buffer);
+    const noise = quiet.toString("base64");
+    assert.equal(gateQuietPcm(session, noise, -55), Buffer.alloc(quiet.length).toString("base64"));
+    quiet.writeInt16LE(750);
+    const peak = quiet.toString("base64");
+    assert.equal(gateQuietPcm(session, peak, -55), peak);
+    assert.equal(gateQuietPcm(session, noise, -55), noise);
+    for (const text of ["うん。", "え？", "聞き取り不能って何？"]) assert.equal(isUnclearTranscript(text), false);
+});
+
+test("an explicit Eleven admission rejection releases the session for manual retry", async (t) => {
+    const f = await fixture(t, { rejectStart: true });
+    const owner = await f.service.start();
+    await f.attach(owner);
+    const result = await f.service.stop(owner.control_token);
+    assert.equal(result.closeConfirmed, true);
+    assert.match(result.lastError, /日次/);
+    const next = await f.service.start();
+    await f.service.stop(next.control_token);
+});
 
 test("Eleven preflight validates full startup before opening a billable connection; no persona or key reaches browser", async (t) => {
     const f = await fixture(t);
@@ -105,6 +129,7 @@ test("Eleven preflight validates full startup before opening a billable connecti
     assert.equal(owner.sdp, undefined);
     await f.attach(owner);
     const sent = f.providerEvents[0];
+    assert.equal(Object.hasOwn(sent.conversation_config_override.agent, "first_message"), false);
     const text = sent.conversation_config_override.agent.prompt.prompt;
     assert.ok(text.includes(prompt));
     assert.match(text, /ask_kernel/);

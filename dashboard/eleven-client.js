@@ -84,6 +84,7 @@ export class ElevenBrowserClient {
             this.owner = owner;
             throw new Error("Eleven の終了確認が未取得です。再度「会話終了」を押してください。");
         }
+        return status;
     }
 
     async sendHeartbeat(generation, owner) {
@@ -120,8 +121,9 @@ export class ElevenBrowserClient {
         const released = this.release();
         this.onStatus("closing", "Eleven の会話を終了中");
         try {
-            await Promise.all([released, owner ? this.closeOwner(owner) : null]);
-            this.onStatus("idle", "会話は停止しています");
+            const [, status] = await Promise.all([released, owner ? this.closeOwner(owner) : null]);
+            if (status?.lastError) this.onStatus("error", status.lastError);
+            else this.onStatus("idle", "会話は停止しています");
         } catch (error) {
             this.owner = owner;
             this.onStatus("error", error.message);

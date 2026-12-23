@@ -212,6 +212,9 @@ test("managed polling starts lazily, reports missing artifacts, retries and rele
     now += 5000;
     await bridge.tick();
     assert.equal(children.length, 1);
+    assert.equal(heartbeats.at(-1).status, "starting");
+    children[0].stdout.write('{"type":"inference_ready"}\n');
+    await bridge.tick();
     assert.equal(heartbeats.at(-1).status, "running");
     assert.equal(bridge.timer, timer);
     await bridge.close();

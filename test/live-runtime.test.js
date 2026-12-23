@@ -455,6 +455,7 @@ test("local DeepSORT switch starts one managed process and stops its Windows lau
     const listener = `
         const { createServer } = require("node:http");
         createServer((_req, res) => res.end(JSON.stringify({
+            camera: _req.url === "/status" ? "ready" : undefined,
             pid: process.pid, eventUrl: process.env.VISION_EVENT_URL, cwd: process.cwd(), display: process.env.VISION_DISPLAY_ENABLED
         }))).listen(Number(process.env.VISION_HTTP_PORT), process.env.VISION_HTTP_HOST);
         setTimeout(() => process.exit(0), 30000).unref();
@@ -497,7 +498,9 @@ test("local DeepSORT switch starts one managed process and stops its Windows lau
 
     let processInfo;
     try {
-        assert.equal((await post(true)).status, 200);
+        const launch = await post(true);
+        assert.equal(launch.status, 200);
+        assert.ok(!(await launch.json()).ready);
         const deadline = Date.now() + 5000;
         while (!processInfo && Date.now() < deadline) {
             processInfo = await fetch(visionUrl).then((response) => response.json()).catch(() => null);
@@ -511,6 +514,8 @@ test("local DeepSORT switch starts one managed process and stops its Windows lau
         assert.equal((await (await fetch(visionUrl)).json()).pid, processInfo.pid);
         assert.deepEqual(JSON.parse(await fs.readFile(settingsPath, "utf8")), { enabled: true });
         assert.equal((await (await fetch(statusUrl)).json()).deepSort.status, "running");
+        while (!(await (await fetch(statusUrl)).json()).deepSort.ready && Date.now() < deadline) await delay(50);
+        assert.equal((await (await fetch(statusUrl)).json()).deepSort.ready, true);
     } finally {
         assert.deepEqual(await (await post(false)).json(), { enabled: false, status: "stopped", error: null });
     }

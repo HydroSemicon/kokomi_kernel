@@ -3,278 +3,277 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#16211d">
-    <title>Kokomi Kernel — Operations Console</title>
+    <meta name="theme-color" content="#ffffff">
+    <title>運用コンソール | Alice Kernel</title>
     <link rel="stylesheet" href="/dashboard/styles.css">
 </head>
 <body>
-    <div class="app-shell">
-        <aside class="sidebar" aria-label="メインナビゲーション">
-            <a class="brand" href="#overview" aria-label="Kokomi Kernel トップ">
-                <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-                <span><strong>Kokomi</strong><small>KERNEL CONSOLE</small></span>
-            </a>
-
-            <nav class="nav-list">
-                <a class="nav-link active" href="#overview"><span aria-hidden="true">⌂</span>概要</a>
-                <a class="nav-link" href="#cognition"><span aria-hidden="true">◎</span>認知状態</a>
-                <a class="nav-link" href="#memories"><span aria-hidden="true">◇</span>長期記憶</a>
-                <a class="nav-link" href="#communications"><span aria-hidden="true">⇄</span>通信</a>
-                <a class="nav-link" href="#endpoints"><span aria-hidden="true">⌁</span>APIエンドポイント</a>
-                <a class="nav-link" href="#controls"><span aria-hidden="true">◫</span>デバイス操作</a>
-            </nav>
-
-            <div class="sidebar-foot">
-                <div class="side-status"><span class="live-dot"></span><span>監視ストリーム</span><strong id="stream-status">接続中</strong></div>
-                <div class="side-meta"><span>LOCAL NODE</span><span id="sidebar-port">:3000</span></div>
+    <a href="#overview" class="skip-link">本文へ移動</a>
+    <header class="masthead">
+        <div class="container header-row">
+            <h1>Alice Kernel <span>運用コンソール</span></h1>
+            <div class="header-actions">
+                <span id="sleep-status" role="status">睡眠状態を確認中</span>
+                <button type="button" class="button" id="wake-button" hidden>起こす（30分）</button>
+                <span class="connection" role="status"><i class="live-dot" aria-hidden="true"></i>監視<span id="stream-status">接続中</span></span>
+                <span class="clock"><span id="clock-date">----/--/--</span> <strong id="clock-time">--:--:--</strong></span>
+                <button id="refresh-button" class="button small" type="button">最新情報に更新</button>
             </div>
-        </aside>
+        </div>
+    </header>
+    <nav class="navigation" aria-label="コンソール内の移動">
+        <div class="container nav-list">
+            <a class="nav-link" href="#overview" aria-current="location">モニター</a>
+            <a class="nav-link" href="#communications">会話</a>
+            <a class="nav-link" href="#cognition">環境・認知</a>
+            <a class="nav-link" href="#controls">デバイス操作</a>
+            <a class="nav-link" href="#memories">長期記憶</a>
+            <a class="nav-link" href="#services">接続サービス</a>
+            <a class="nav-link" href="#history">通信履歴</a>
+            <a class="nav-link" href="#endpoints">API</a>
+        </div>
+    </nav>
 
-        <main class="main-content">
-            <header class="topbar">
-                <div>
-                    <p class="eyebrow">OPERATIONS / REALTIME</p>
-                    <h1>カーネル運用コンソール</h1>
-                </div>
-                <div class="topbar-actions">
-                    <label class="json-switch" title="通信ログのJSONをまとめて開閉します">
-                        <input id="json-toggle" type="checkbox">
-                        <span>JSONを表示</span>
-                    </label>
-                    <button class="icon-button" id="refresh-button" type="button" aria-label="最新情報に更新" title="最新情報に更新">↻</button>
-                    <div class="clock"><strong id="clock-time">--:--:--</strong><span id="clock-date">----/--/--</span></div>
-                </div>
-            </header>
+    <main class="container">
+        <section id="overview" class="page-section" aria-label="モニター">
+            <div id="alert-banner" class="alert-banner" role="status" hidden>
+                <span id="alert-services"></span><a href="#services">接続サービスを見る</a>
+            </div>
+            <dl class="system-stats panel">
+                <div><dt>稼働状況</dt><dd><i id="kernel-dot" class="status-dot checking"></i><span id="kernel-label">確認中</span></dd></div>
+                <div><dt>稼働時間</dt><dd id="uptime">--</dd></div>
+                <div><dt>Responses API</dt><dd id="responses-summary">確認中</dd></div>
+                <div><dt>API成功率</dt><dd id="api-success">--</dd></div>
+                <div><dt>最終更新</dt><dd id="last-update">--:--:--</dd></div>
+            </dl>
 
-            <div class="content-wrap">
-                <section id="overview" class="page-section">
-                    <div id="alert-banner" class="alert-banner" hidden></div>
-
-                    <article class="system-hero">
-                        <div class="hero-primary">
-                            <div class="hero-orbit" aria-hidden="true"><span></span></div>
-                            <div>
-                                <div class="hero-label"><span id="kernel-dot" class="status-dot checking"></span><span id="kernel-label">状態を確認中</span></div>
-                                <h2>Kokomi Kernel</h2>
-                                <p id="kernel-description">各サービスの状態を収集しています</p>
-                            </div>
-                        </div>
-                        <div class="hero-metrics">
-                            <div><span>稼働時間</span><strong id="uptime">--</strong></div>
-                            <div><span>Responses</span><strong id="responses-summary">確認中</strong></div>
-                            <div><span>API 成功率</span><strong id="api-success">--%</strong></div>
-                            <div><span>最終更新</span><strong id="last-update">--:--:--</strong></div>
-                        </div>
-                    </article>
-
-                    <div class="section-heading">
-                        <div><p class="eyebrow">ENVIRONMENT</p><h2>現在の環境</h2></div>
-                        <p id="sensor-updated" class="section-note">サンプルを待っています</p>
+            <div class="monitor-grid">
+                <article id="vision-monitor-panel" class="panel monitor-panel" tabindex="0" aria-labelledby="camera-heading" aria-describedby="camera-shortcut" aria-keyshortcuts="E">
+                    <div class="panel-head">
+                        <h2 id="camera-heading">カメラ映像 <small>DeepSORT</small></h2>
+                        <button id="camera-reconnect" class="button small" type="button" aria-label="カメラ映像を再接続">再接続</button>
                     </div>
-                    <div id="sensor-grid" class="sensor-grid" aria-live="polite"></div>
-
-                    <article class="panel perception-panel" aria-labelledby="cough-heading">
-                        <div>
-                            <p class="eyebrow">BEATs</p>
-                            <h2 id="cough-heading">咳検出</h2>
-                            <p id="cough-status" class="section-note" aria-live="polite">状態を取得しています</p>
-                            <p id="cough-last-detected" class="section-note">検出記録はありません</p>
+                    <div class="monitor-stage camera-stage">
+                        <img id="vision-camera" alt="DeepSORTの人物追跡・顔認識結果付きカメラ映像">
+                        <p id="vision-camera-status" role="status">映像に接続しています</p>
+                    </div>
+                    <div class="monitor-foot">
+                        <span id="camera-shortcut">映像枠を選択後、<kbd>E</kbd> でイベント送信を切替</span>
+                        <a id="vision-console-link" target="_blank" rel="noreferrer">DeepSORTを開く<span class="visually-hidden">（同じPCの新しいタブ）</span></a>
+                    </div>
+                </article>
+                <article class="panel monitor-panel pose-panel" aria-labelledby="pose-heading">
+                    <div class="panel-head">
+                        <h2 id="pose-heading">姿勢の3Dモデル <small>BNO055</small></h2>
+                        <button id="pose-reconnect" class="button small" type="button" aria-label="姿勢モニタを再接続">再接続</button>
+                    </div>
+                    <div class="monitor-stage pose-stage">
+                        <div class="pose-scene">
+                            <canvas id="pose-monitor" role="img" aria-label="BNO055の基準姿勢に対する向き" aria-describedby="pose-angles"></canvas>
+                            <p id="pose-message">姿勢データを待っています</p>
                         </div>
-                        <label class="perception-switch" for="cough-enabled">
-                            <input id="cough-enabled" type="checkbox" role="switch" aria-describedby="cough-status" disabled>
-                            <span class="perception-switch-track" aria-hidden="true"></span>
-                            <span id="cough-switch-label">OFF</span>
+                        <dl id="pose-angles" aria-label="基準姿勢からの相対角度">
+                            <div><dt><span>X</span> ロール</dt><dd id="pose-roll">—</dd></div>
+                            <div><dt><span>Y</span> ピッチ</dt><dd id="pose-pitch">—</dd></div>
+                            <div><dt><span>Z</span> ヨー</dt><dd id="pose-yaw">—</dd></div>
+                        </dl>
+                    </div>
+                    <div class="monitor-foot">
+                        <span class="connection" role="status"><i id="pose-dot" class="status-dot checking"></i><span id="pose-status">接続中</span></span>
+                        <span>取得 <strong id="pose-sample-hz">—</strong> Hz</span>
+                        <span>描画 <strong id="pose-render-hz">—</strong> Hz</span>
+                        <button id="pose-details-toggle" type="button" aria-controls="pose-details" aria-expanded="false">計測の詳細</button>
+                    </div>
+                    <div id="pose-details" hidden>
+                        <dl class="fact-list">
+                            <div><dt>受信周波数</dt><dd id="pose-receive-hz">—</dd></div>
+                            <div><dt>欠番（今回の接続）</dt><dd id="pose-dropped">—</dd></div>
+                            <div><dt>スパイク除去（累計）</dt><dd id="pose-spikes">—</dd></div>
+                            <div><dt>校正レベル（0〜3）</dt><dd id="pose-calibration">—</dd></div>
+                        </dl>
+                        <a id="pose-monitor-link" target="_blank" rel="noreferrer">基準姿勢の設定を開く（別タブ）</a>
+                    </div>
+                </article>
+            </div>
+
+            <div class="panel perception-grid">
+                <section aria-labelledby="deepsort-heading">
+                    <div class="switch-row">
+                        <h2 id="deepsort-heading">人物認識</h2>
+                        <label class="perception-switch">
+                            <input id="deepsort-enabled" type="checkbox" role="switch" aria-labelledby="deepsort-heading" aria-describedby="deepsort-status" disabled>
+                            <span class="switch-track" aria-hidden="true"></span>
+                            <span id="deepsort-switch-label">不明</span>
                         </label>
-                    </article>
-
-                    <article class="panel perception-panel" aria-labelledby="deepsort-heading">
-                        <div>
-                            <p class="eyebrow">DEEPSORT</p>
-                            <h2 id="deepsort-heading">人物認識</h2>
-                            <p id="deepsort-status" class="section-note" aria-live="polite">状態を取得しています</p>
-                        </div>
-                        <label class="perception-switch" for="deepsort-enabled">
-                            <input id="deepsort-enabled" type="checkbox" role="switch" aria-labelledby="deepsort-heading"
-                                aria-describedby="deepsort-status" disabled>
-                            <span class="perception-switch-track" aria-hidden="true"></span>
-                            <span id="deepsort-switch-label">OFF</span>
+                    </div>
+                    <p id="deepsort-status" role="status">状態を取得しています</p>
+                </section>
+                <section aria-labelledby="face-events-heading">
+                    <div class="switch-row">
+                        <h2 id="face-events-heading">顔認識イベントの送信</h2>
+                        <label class="perception-switch">
+                            <input id="face-events-enabled" type="checkbox" role="switch" aria-labelledby="face-events-heading" aria-describedby="face-events-status face-events-note" disabled>
+                            <span class="switch-track" aria-hidden="true"></span>
+                            <span id="face-events-label">不明</span>
                         </label>
-                    </article>
-
-                    <div class="section-heading">
-                        <div><p class="eyebrow">PERCEPTION MONITORS</p><h2>カメラ映像・身体姿勢</h2></div>
-                        <p class="section-note">連続配信・モニタ本来の描画周期で表示</p>
                     </div>
-                    <div class="monitor-grid">
-                        <article id="vision-monitor-panel" class="panel monitor-panel" tabindex="0" aria-labelledby="camera-heading">
-                            <div class="panel-head">
-                                <div><p class="eyebrow">DEEPSORT CAMERA</p><h2 id="camera-heading">追跡結果付きカメラ映像</h2></div>
-                                <button id="camera-reconnect" class="button secondary" type="button">映像を再接続</button>
-                            </div>
-                            <div class="camera-stage">
-                                <img id="vision-camera" alt="DeepSORTの人物追跡・顔認識結果付きカメラ映像">
-                                <p id="vision-camera-status" class="camera-status" role="status">映像に接続しています</p>
-                            </div>
-                            <div class="monitor-controls">
-                                <div>
-                                    <h3 id="face-events-heading">顔認識イベントの送信</h3>
-                                    <p id="face-events-status" class="section-note" aria-live="polite">状態を取得しています</p>
-                                    <p class="section-note">映像と認識処理は継続します。映像パネルにフォーカスして <kbd>E</kbd> でも切替可能です。</p>
-                                </div>
-                                <label class="perception-switch" for="face-events-enabled">
-                                    <input id="face-events-enabled" type="checkbox" role="switch" aria-labelledby="face-events-heading"
-                                        aria-describedby="face-events-status" disabled>
-                                    <span class="perception-switch-track" aria-hidden="true"></span>
-                                    <span id="face-events-label">不明</span>
-                                </label>
-                            </div>
-                            <p class="monitor-foot"><a id="vision-console-link" target="_blank" rel="noreferrer">DeepSORT コンソールを開く（カーネルと同じPC）</a></p>
-                        </article>
-                        <article class="panel monitor-panel" aria-labelledby="pose-heading">
-                            <div class="panel-head">
-                                <div><p class="eyebrow">BNO055 ORIENTATION</p><h2 id="pose-heading">身体姿勢の3Dモデル</h2></div>
-                                <button id="pose-reconnect" class="button secondary" type="button">姿勢モニタを再接続</button>
-                            </div>
-                            <iframe id="pose-monitor" title="BNO055 姿勢モニタ：3Dモデル・取得Hz・描画Hz" referrerpolicy="no-referrer"></iframe>
-                            <p class="monitor-foot">接続状態・取得Hz・描画Hzはモニタ内に表示されます。<a id="pose-monitor-link" target="_blank" rel="noreferrer">姿勢モニタを開く</a></p>
-                        </article>
-                    </div>
-
-                    <div class="overview-grid">
-                        <article class="panel services-panel">
-                            <div class="panel-head"><div><p class="eyebrow">CONNECTIONS</p><h2>接続サービス</h2></div><span id="service-count" class="counter">--</span></div>
-                            <div id="service-list" class="service-list"></div>
-                        </article>
-
-                        <article class="panel activity-panel">
-                            <div class="panel-head"><div><p class="eyebrow">LIVE ACTIVITY</p><h2>直近の動き</h2></div><a href="#communications">すべて見る →</a></div>
-                            <div id="activity-preview" class="activity-list compact"></div>
-                        </article>
-                    </div>
+                    <p id="face-events-status" role="status">状態を取得しています</p>
+                    <p id="face-events-note">送信を止めても映像と認識処理は継続します。</p>
                 </section>
-
-                <section id="cognition" class="page-section">
-                    <div class="section-heading split-heading">
-                        <div><p class="eyebrow">COGNITIVE RUNTIME</p><h2>認知状態</h2><p>固定された状態、導出された世界モデル、欲求、社会状態、行動結果を一つの画面で確認できます。</p></div>
-                        <span id="cognition-revision" class="route-label">revision --</span>
+                <section aria-labelledby="cough-heading">
+                    <div class="switch-row">
+                        <h2 id="cough-heading">咳検出 <small>BEATs</small></h2>
+                        <label class="perception-switch">
+                            <input id="cough-enabled" type="checkbox" role="switch" aria-labelledby="cough-heading" aria-describedby="cough-status" disabled>
+                            <span class="switch-track" aria-hidden="true"></span>
+                            <span id="cough-switch-label">不明</span>
+                        </label>
                     </div>
-                    <div id="cognition-grid" class="cognition-grid" aria-live="polite"></div>
+                    <p id="cough-status" role="status">状態を取得しています</p>
+                    <p id="cough-last-detected">検出記録はありません</p>
                 </section>
+            </div>
+        </section>
 
-                <section id="communications" class="page-section">
-                    <div class="section-heading split-heading">
-                        <div><p class="eyebrow">COMMUNICATIONS</p><h2>通信センター</h2><p>人が読みやすい要約を優先し、完全なペイロードは必要なときだけ展開できます。</p></div>
+        <section id="communications" class="page-section two-columns" aria-label="会話と直近のイベント">
+            <article class="panel">
+                <div class="panel-head"><h2>会話・メッセージ</h2><span class="route-label">POST /user_input</span></div>
+                <form id="message-form">
+                    <div id="live-controls" hidden>
+                        <div class="live-buttons">
+                            <button id="live-start" type="button" class="button primary" disabled>会話開始</button>
+                            <button id="live-stop" type="button" class="button" disabled>会話終了</button>
+                            <button id="live-audio-resume" type="button" class="button" hidden>音声再生を許可</button>
+                        </div>
+                        <p id="live-status" role="status">会話は停止しています</p>
+                        <div id="live-transcript" class="live-transcript" aria-label="Live の文字起こし"></div>
+                    </div>
+                    <label for="message-input">メッセージ</label>
+                    <textarea id="message-input" rows="4" maxlength="2000" placeholder="例：現在の部屋の様子を教えて"></textarea>
+                    <div class="form-foot"><span><kbd>Ctrl</kbd> + <kbd>Enter</kbd> で送信</span><button class="button primary" type="submit">Responsesへ送信</button></div>
+                </form>
+            </article>
+            <article class="panel">
+                <div class="panel-head"><h2>直近のイベント</h2><a href="#history">通信履歴を見る</a></div>
+                <div id="activity-preview" class="activity-list compact"></div>
+            </article>
+        </section>
+
+        <section id="cognition" class="page-section" aria-label="環境・認知">
+            <div class="section-heading">
+                <h2>観測・計測</h2>
+            </div>
+            <div class="two-columns observations">
+                <article class="panel">
+                    <div class="panel-head"><h3>現在の環境</h3></div>
+                    <div id="sensor-grid" class="sensor-grid"></div>
+                    <p id="sensor-updated" class="card-note">サンプルを待っています</p>
+                </article>
+                <article class="panel">
+                    <div class="panel-head"><h3>現在の身体</h3><a href="#pose-heading">姿勢の3Dモデル</a></div>
+                    <dl id="body-measures" class="fact-list"></dl>
+                    <p class="card-note">整合分は、加速度から重力を引いた値と線形加速度との差が 0.4 m/s² 未満の計測です。整合していても校正誤差は残ります。</p>
+                </article>
+            </div>
+            <div class="section-heading">
+                <h2>世界モデル・人工生理・行動選択</h2>
+                <span id="cognition-revision" class="route-label">revision --</span>
+            </div>
+            <div id="cognition-grid" class="two-columns"></div>
+        </section>
+
+        <section id="controls" class="page-section">
+            <div class="section-heading">
+                <h2>デバイス操作</h2>
+                <strong class="safety-note">操作は即時実行されます</strong>
+            </div>
+            <div class="two-columns">
+                <article class="panel control-card">
+                    <h3>LEDカラー</h3>
+                    <p>本体LEDの発光色を設定します。</p>
+                    <form id="led-form">
+                        <div class="color-control">
+                            <input id="led-color" type="color" value="#7ED9C4" aria-label="LEDカラー">
+                            <label for="led-hex">カラーコード<input id="led-hex" type="text" value="#7ED9C4" pattern="#[0-9A-Fa-f]{6}" maxlength="7"></label>
+                        </div>
+                        <div class="color-presets" role="group" aria-label="プリセットカラー">
+                            <button type="button" data-color="#7ED9C4" style="--swatch:#7ED9C4" aria-label="ミント"></button>
+                            <button type="button" data-color="#78A9FF" style="--swatch:#78A9FF" aria-label="ブルー"></button>
+                            <button type="button" data-color="#FFCC70" style="--swatch:#FFCC70" aria-label="アンバー"></button>
+                            <button type="button" data-color="#FF8FA3" style="--swatch:#FF8FA3" aria-label="ピンク"></button>
+                            <button type="button" data-color="#FFFFFF" style="--swatch:#FFFFFF" aria-label="ホワイト"></button>
+                        </div>
+                        <button class="button" type="submit">LEDへ反映</button>
+                    </form>
+                </article>
+                <article class="panel control-card">
+                    <h3>涙機構</h3>
+                    <p>速度と駆動時間を指定してテストします。</p>
+                    <form id="tear-form">
+                        <label for="tear-speed">速度 <strong id="speed-value">120</strong><input id="tear-speed" type="range" min="0" max="255" value="120"></label>
+                        <label for="tear-duration">駆動時間 <strong id="duration-value">80</strong><input id="tear-duration" type="range" min="0" max="255" value="80"></label>
+                        <button class="button" type="submit">涙機構のテストを実行</button>
+                    </form>
+                </article>
+            </div>
+        </section>
+
+        <section id="memories" class="page-section panel" aria-labelledby="memory-heading">
+            <div class="panel-head">
+                <h2 id="memory-heading">保存済み長期記憶</h2>
+                <div class="tools">
+                    <label>表示 <select id="memory-status"><option value="accepted">採用済み</option><option value="pending">採用待ち</option><option value="all">すべて</option></select></label>
+                    <button id="memory-refresh" class="button small" type="button">記憶を更新</button>
+                </div>
+            </div>
+            <div id="memory-records" class="memory-records" aria-live="polite">読み込み中</div>
+        </section>
+
+        <section id="services" class="page-section panel">
+            <div class="panel-head"><h2>接続サービス</h2><span id="service-count">--</span></div>
+            <div id="service-list" class="service-list"></div>
+        </section>
+
+        <section id="history" class="page-section">
+            <div class="section-heading">
+                <h2>通信・イベント履歴</h2>
+                <div class="activity-stats">
+                    <span>受信 <strong id="inbound-count">0</strong></span>
+                    <span>送信 <strong id="outbound-count">0</strong></span>
+                    <span>エラー <strong id="error-count">0</strong></span>
+                </div>
+            </div>
+            <div class="panel">
+                <div class="panel-head">
+                    <div class="tools">
                         <div class="filter-group" role="group" aria-label="通信ログフィルター">
-                            <button class="filter active" data-filter="all" type="button">すべて</button>
-                            <button class="filter" data-filter="inbound" type="button">受信</button>
-                            <button class="filter" data-filter="outbound" type="button">送信</button>
-                            <button class="filter" data-filter="error" type="button">エラー</button>
+                            <button class="filter" data-filter="all" aria-pressed="true" type="button">すべて</button>
+                            <button class="filter" data-filter="inbound" aria-pressed="false" type="button">受信</button>
+                            <button class="filter" data-filter="outbound" aria-pressed="false" type="button">送信</button>
+                            <button class="filter" data-filter="error" aria-pressed="false" type="button">エラー</button>
                         </div>
+                        <span id="log-count" role="status">0件</span>
                     </div>
-
-                    <div class="communications-grid">
-                        <article class="panel composer-panel">
-                            <div class="panel-head"><div><p class="eyebrow">USER INPUT</p><h2>Responsesへ指示</h2></div><span class="route-label">POST /user_input</span></div>
-                            <form id="message-form">
-                                <div id="live-controls" hidden>
-                                    <div class="live-buttons">
-                                        <button id="live-start" type="button" class="button primary">会話開始</button>
-                                        <button id="live-stop" type="button" class="button" disabled>会話終了</button>
-                                        <button id="live-audio-resume" type="button" class="button" hidden>音声再生を許可</button>
-                                    </div>
-                                    <p id="live-status" role="status">会話は停止しています</p>
-                                    <div id="live-transcript" class="live-transcript" aria-label="Live の文字起こし"></div>
-                                </div>
-                                <label for="message-input">メッセージ</label>
-                                <textarea id="message-input" rows="5" maxlength="2000" placeholder="例：現在の部屋の様子を教えて"></textarea>
-                                <div class="form-foot"><span><kbd>Ctrl</kbd> + <kbd>Enter</kbd> で送信</span><button class="button primary" type="submit">Responsesへ送信 <span>→</span></button></div>
-                            </form>
-                        </article>
-
-                        <article class="panel stats-panel">
-                            <div class="panel-head"><div><p class="eyebrow">SESSION</p><h2>通信サマリー</h2></div></div>
-                            <div class="mini-stats">
-                                <div><span>受信</span><strong id="inbound-count">0</strong><small>requests</small></div>
-                                <div><span>送信</span><strong id="outbound-count">0</strong><small>messages</small></div>
-                                <div><span>エラー</span><strong id="error-count">0</strong><small>events</small></div>
-                            </div>
-                            <div class="bridge-path"><span>Devices</span><i></i><span>Kernel</span><i></i><span>Responses</span></div>
-                        </article>
-                    </div>
-
-                    <article class="panel log-panel">
-                        <div class="panel-head"><div><p class="eyebrow">EVENT LOG</p><h2>通信・イベント履歴</h2></div><span id="log-count" class="counter">0件</span></div>
-                        <div id="activity-log" class="activity-list full"></div>
-                    </article>
-                </section>
-
-                <section id="endpoints" class="page-section">
-                    <div class="section-heading split-heading">
-                        <div><p class="eyebrow">API SURFACE</p><h2>APIエンドポイント</h2><p>呼び出し回数、直近の応答、レイテンシを一元表示します。</p></div>
-                        <div class="legend"><span><i class="status-dot online"></i>正常</span><span><i class="status-dot degraded"></i>要確認</span></div>
-                    </div>
-                    <article class="panel table-panel">
-                        <div class="table-wrap">
-                            <table>
-                                <thead><tr><th>状態</th><th>メソッド / パス</th><th>用途</th><th>呼出</th><th>エラー</th><th>直近の応答</th></tr></thead>
-                                <tbody id="endpoint-table"></tbody>
-                            </table>
-                        </div>
-                    </article>
-                </section>
-
-                <section id="controls" class="page-section">
-                    <div class="section-heading split-heading">
-                        <div><p class="eyebrow">DEVICE CONTROL</p><h2>デバイス操作</h2><p>実行結果は通信ログと接続サービスに自動反映されます。</p></div>
-                        <span class="safety-note">操作は即時実行されます</span>
-                    </div>
-
-                    <div class="control-grid">
-                        <article class="panel control-card led-card">
-                            <div class="control-icon led-icon" aria-hidden="true">✦</div>
-                            <div class="control-copy"><p class="eyebrow">LIGHTING</p><h2>LEDカラー</h2><p>本体LEDの発光色を設定します。</p></div>
-                            <form id="led-form">
-                                <div class="color-control">
-                                    <input id="led-color" type="color" value="#7ED9C4" aria-label="LEDカラー">
-                                    <label for="led-hex">カラーコード<input id="led-hex" type="text" value="#7ED9C4" pattern="#[0-9A-Fa-f]{6}" maxlength="7"></label>
-                                </div>
-                                <div class="color-presets" aria-label="プリセットカラー">
-                                    <button type="button" data-color="#7ED9C4" style="--swatch:#7ED9C4" aria-label="ミント"></button>
-                                    <button type="button" data-color="#78A9FF" style="--swatch:#78A9FF" aria-label="ブルー"></button>
-                                    <button type="button" data-color="#FFCC70" style="--swatch:#FFCC70" aria-label="アンバー"></button>
-                                    <button type="button" data-color="#FF8FA3" style="--swatch:#FF8FA3" aria-label="ピンク"></button>
-                                    <button type="button" data-color="#FFFFFF" style="--swatch:#FFFFFF" aria-label="ホワイト"></button>
-                                </div>
-                                <button class="button primary full-button" type="submit">LEDへ反映</button>
-                            </form>
-                        </article>
-
-                        <article class="panel control-card">
-                            <div class="control-icon tear-icon" aria-hidden="true">◒</div>
-                            <div class="control-copy"><p class="eyebrow">TEAR MECHANISM</p><h2>涙機構</h2><p>速度と駆動時間を指定してテストします。</p></div>
-                            <form id="tear-form">
-                                <label class="range-row" for="tear-speed"><span>速度<strong id="speed-value">120</strong></span><input id="tear-speed" type="range" min="0" max="255" value="120"></label>
-                                <label class="range-row" for="tear-duration"><span>駆動時間<strong id="duration-value">80</strong></span><input id="tear-duration" type="range" min="0" max="255" value="80"></label>
-                                <button class="button secondary full-button" type="submit">テスト実行</button>
-                            </form>
-                        </article>
-                    </div>
-                </section>
-
-                <section id="memories" class="page-section" aria-labelledby="memory-heading">
-                    <article class="panel">
-                        <div class="panel-head"><div><p class="eyebrow">LONG-TERM MEMORY</p><h2 id="memory-heading">保存済み長期記憶</h2></div>
-                            <label>表示 <select id="memory-status"><option value="accepted">採用済み</option><option value="pending">採用待ち</option><option value="all">すべて</option></select></label>
-                            <button id="memory-refresh" class="button secondary" type="button">記憶を更新</button></div>
-                        <div id="memory-records" class="memory-records" aria-live="polite">読み込み中</div>
-                    </article>
-                </section>
-                <footer><span>Kokomi Kernel Operations Console</span><span id="footer-version">v1.0.0 · localhost</span></footer>
+                    <label class="json-switch"><input id="json-toggle" type="checkbox">すべてのJSONを表示</label>
+                </div>
+                <div id="activity-log" class="activity-list"></div>
             </div>
-        </main>
-    </div>
+        </section>
 
+        <section id="endpoints" class="page-section">
+            <div class="section-heading"><h2 id="api-heading">APIエンドポイント</h2></div>
+            <div class="panel table-wrap" role="region" aria-labelledby="api-heading" tabindex="0">
+                <table>
+                    <thead><tr><th scope="col">状態</th><th scope="col">メソッド / パス</th><th scope="col">用途</th><th scope="col">呼出</th><th scope="col">エラー</th><th scope="col">直近の応答</th></tr></thead>
+                    <tbody id="endpoint-table"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <footer class="container"><span>Alice Kernel <span id="footer-version"></span></span><a href="#overview">モニターに戻る</a></footer>
     <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+    <script src="/vendor/eleven/client.js"></script>
     <script type="module" src="/dashboard/app.js"></script>
 </body>
 </html>

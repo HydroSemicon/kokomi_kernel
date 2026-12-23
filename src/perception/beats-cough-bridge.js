@@ -18,12 +18,25 @@ export function detectorCommand({ detectorDirectory, python, inferenceDevice = "
         throw new Error("The BEATs bridge requires a cough-only detector configuration");
     }
     if (!["cpu", "cuda"].includes(inferenceDevice)) throw new Error("inference-device must be cpu or cuda");
-    return { executable: python, args: ["-u", "-m", "daily_sound_detector.cli", "live", "--model", "beats_transfer",
+    return { executable: python, args: ["-u", "-c", detectorLauncher, "live", "--model", "beats_transfer",
         "--head", resolve(head), "--checkpoint", checkpoint, "--beats-source", source,
         "--config", resolve(detectorConfig), "--event-log", eventLog,
         "--inference-device", inferenceDevice, "--stdout-jsonl", ...(device == null ? [] : ["--device", String(device)])],
     cwd: detectorDirectory };
 }
+
+// The detector's JSONL mode normally stays silent until a cough. Signal the
+// first completed inference, then restore the original output function.
+const detectorLauncher = `
+from daily_sound_detector import cli, live
+original = live._print_live_update
+def first_update(*args, **kwargs):
+    original(*args, **kwargs)
+    live._print_live_update = original
+    print('{"type":"inference_ready"}', flush=True)
+live._print_live_update = first_update
+raise SystemExit(cli.main())
+`;
 
 export function configuredDetectorCommand(config, repositoryDirectory) {
     const detector = config.coughDetection?.detector ?? {};
@@ -105,13 +118,14 @@ export class BeatsCoughBridge {
             stdio: ["ignore", "pipe", "pipe"],
         });
         this.child = child;
-        this.status = "running";
+        this.status = "starting";
         this.log("Detector started (model loading may take a while)");
         const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
         lines.on("line", (line) => {
             if (this.child !== child || this.closed) return;
             try {
                 const event = JSON.parse(line);
+                if (event.type === "inference_ready" || event.label === "cough") this.status = "running";
                 if (event.label === "cough") this.enqueue(event, generation);
             } catch { this.log("Ignored non-JSON detector output"); }
         });

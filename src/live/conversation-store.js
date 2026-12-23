@@ -41,7 +41,7 @@ export class ConversationStore {
         if (this.checkpoint.through > this.entries.length) throw new Error("Conversation checkpoint exceeds log");
     }
 
-    append({ sessionId, role, text, startMs = null, endMs = null, eventId = null }) {
+    append({ sessionId, role, text, startMs = null, endMs = null, eventId = null, complete = false }) {
         if (!["user", "assistant", "kernel"].includes(role) || typeof text !== "string" || text.length > 16000) {
             return Promise.reject(new TypeError("Invalid conversation fragment"));
         }
@@ -50,7 +50,7 @@ export class ConversationStore {
         const operation = this.queue.catch(() => {}).then(async () => {
             if (this.ids.has(id) || !text) return null;
             const entry = { id, seq: this.entries.length + 1, session_id: sessionId, role, text,
-                start_ms: startMs, end_ms: endMs, received_at: this.clock() };
+                start_ms: startMs, end_ms: endMs, received_at: this.clock(), ...(complete ? { complete: true } : {}) };
             await fs.mkdir(path.dirname(this.filePath), { recursive: true });
             await fs.appendFile(this.filePath, `${JSON.stringify(entry)}\n`, "utf8");
             this.entries.push(entry);
@@ -67,7 +67,7 @@ export class ConversationStore {
         const result = [];
         for (const entry of entries) {
             const last = result.at(-1);
-            if (last && last.role === entry.role && last.session_id === entry.session_id
+            if (last && !last.complete && !entry.complete && last.role === entry.role && last.session_id === entry.session_id
                 && entry.received_at - last.received_at <= gapMs) {
                 last.text += entry.text;
                 last.evidence_event_ids.push(entry.id);
@@ -76,7 +76,7 @@ export class ConversationStore {
                 last.through = entry.seq;
             } else result.push({ role: entry.role, session_id: entry.session_id, text: entry.text,
                 evidence_event_ids: [entry.id], received_at: entry.received_at, through: entry.seq,
-                start_ms: entry.start_ms, end_ms: entry.end_ms });
+                start_ms: entry.start_ms, end_ms: entry.end_ms, ...(entry.complete ? { complete: true } : {}) });
         }
         return result;
     }

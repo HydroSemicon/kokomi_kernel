@@ -1,11 +1,13 @@
 import { BskyAgent } from "@atproto/api";
 import express from "express";
+import { rateLimit } from "express-rate-limit";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import "dotenv/config";
 import { BehaviorArchitecture } from "./src/behavior/index.js";
-import { observationSearchText } from "./src/behavior/observation.js";
+import { SleepController, fixedSchedule } from "./src/behavior/sleep.js";
+import { createObservation, observationSearchText } from "./src/behavior/observation.js";
 import { hasEnvironmentReading } from "./src/behavior/environment-text.js";
 import { MemoryStore } from "./src/memory/memory-store.js";
 import { normalizeExistingMemories } from "./src/memory/normalize-existing.js";
@@ -16,19 +18,23 @@ import { LlmResponseProtocol } from "./src/protocol/llm-response.js";
 import WebSocket from "ws";
 import { ConversationStore } from "./src/live/conversation-store.js";
 import { LiveSessionService, LiveError } from "./src/live/session-service.js";
+import { ElevenSessionService } from "./src/live/eleven-session-service.js";
+import { mountElevenMedia } from "./src/live/eleven-media.js";
 import { LiveKernelBridge } from "./src/live/kernel-bridge.js";
 import { MemoryExtractor } from "./src/live/memory-extractor.js";
 import { mountLiveRoutes } from "./src/live/http-routes.js";
+import { streamImu } from "./src/perception/imu.js";
 import { bodyContext } from "./src/live/body-context.js";
 import { ResponsesBackend } from "./src/live/responses-backend.js";
+import { interactionTrace } from "./src/live/interaction-trace.js";
 import { ApiDiagnostics } from "./src/live/api-diagnostics.js";
 import { CoughDetectionService, mountCoughRoutes } from "./src/perception/cough-service.js";
 import { BeatsCoughBridge, configuredDetectorCommand } from "./src/perception/beats-cough-bridge.js";
 import { DeepSortService, mountDeepSortRoutes } from "./src/perception/deepsort-service.js";
 import { consoleMonitorCapabilities, mountConsoleMonitorRoutes } from "./src/perception/console-monitors.js";
 
-const config = JSON.parse(fs.readFileSync(process.env.KOKOMI_CONFIG_PATH
-    ? path.resolve(process.env.KOKOMI_CONFIG_PATH) : new URL("./config.json", import.meta.url), "utf8"));
+const config = JSON.parse(fs.readFileSync((process.env.ALICE_CONFIG_PATH ?? process.env.KOKOMI_CONFIG_PATH)
+    ? path.resolve((process.env.ALICE_CONFIG_PATH ?? process.env.KOKOMI_CONFIG_PATH)) : new URL("./config.json", import.meta.url), "utf8"));
 config.routes.beatsCough ??= "/api/perception/beats/cough";
 config.routes.coughDetection ??= "/api/perception/beats/cough-detection";
 config.routes.beatsHeartbeat ??= "/api/perception/beats/heartbeat";
@@ -45,11 +51,18 @@ const SENSOR_UNITS = config.sensors.units;
 const TOUCH_SENSOR_BINDINGS = config.touch.sensorBindings;
 
 const LIVE_ENABLED = config.live?.enabled === true;
+const ELEVEN_ENABLED = config.live.provider === "elevenlabs";
+if (![undefined, "openai", "elevenlabs"].includes(config.live.provider)) throw new Error("Invalid live.provider");
+const conversationApiKey = ELEVEN_ENABLED ? process.env.ELEVENLABS_API_KEY : process.env.OPENAI_API_KEY;
 const BSKY_IDENTIFIER = process.env.BSKY_IDENTIFIER;
 const BSKY_PASSWORD = process.env.BSKY_PASSWORD;
 const repositoryDirectory = path.dirname(fileURLToPath(import.meta.url));
 const apiDiagnostics = new ApiDiagnostics(path.join(
     path.dirname(path.resolve(repositoryDirectory, config.live.conversationPath)), "live-api-diagnostics.jsonl"));
+const trace = config.live.detailedTrace ? interactionTrace(path.join(
+    path.dirname(path.resolve(repositoryDirectory, config.live.conversationPath)), "interaction-trace.jsonl"),
+    [process.env.OPENAI_API_KEY, process.env.ELEVENLABS_API_KEY]) : null;
+const logTrace = (event, fields) => trace?.record(event, fields);
 const logApi = (event, fields) => apiDiagnostics.record(event, fields);
 const behaviorArchitecture = new BehaviorArchitecture({
     config: config.behavior,
@@ -77,6 +90,7 @@ const eventReady = eventStore.initialize();
 const socialReady = socialStore.initialize();
 const runtimeReady = Promise.all([memoryReady, socialReady, eventReady]).then(async ([, , observations]) => {
     for (const observation of observations) {
+        if (observation.type === "sensor.imu_sample") continue;
         behaviorArchitecture.observe(observation, { generateProposals: false });
         socialStore.observe(observation);
         if (observation.type === "action.intention") actionGate.restoreIntention(observation.payload);
@@ -107,6 +121,7 @@ const responsesBackend = new ResponsesBackend({
     instructions: `Execution role: Responses backend.\n\n${controlInstructions}`,
     audit: (payload, options) => responseProtocol.audit(payload, options),
     onDiagnostic: logApi,
+    onTrace: logTrace,
     onRequest: ({ error, durationMs }) => updateService("responses", {
         status: error ? "degraded" : "online", detail: error || config.responses.model, latencyMs: durationMs,
     }),
@@ -122,10 +137,14 @@ const processedVisionEventIds = new Set();
 
 async function ingestObservation(input, { forcePersist = false, persist = true } = {}) {
     await runtimeReady;
-    const result = behaviorArchitecture.observe(input);
+    const result = behaviorArchitecture.observe(input, { generateProposals: !sleeping() });
     socialStore.observe(result.observation);
     if (persist) await eventStore.append(result.observation, { force: forcePersist });
     broadcastDashboard("behavior", dashboardBehaviorSnapshot());
+    if (result.proposals.length) {
+        logTrace("spontaneous.proposed", { observationId: result.observation.id, proposals: result.proposals });
+        requestSpontaneousReview();
+    }
     return result;
 }
 
@@ -134,7 +153,7 @@ async function buildCognitiveContext(input, { consumeProposals = true, minimumPr
     const memories = memoryStore.retrieve(observationSearchText(observation), {
         limit: config.memory.retrievalLimit,
     });
-    return behaviorArchitecture.composeContext(observation, {
+    const context = behaviorArchitecture.composeContext(observation, {
         memories,
         social: socialStore.context(),
         actionGate: actionGate.snapshot(),
@@ -142,19 +161,41 @@ async function buildCognitiveContext(input, { consumeProposals = true, minimumPr
         leaseProposals: consumeProposals,
         minimumProposalPriority,
     });
+    context.state.sleep = sleep.snapshot().state;
+    if (context.trigger.type === "system.spontaneous_tick") {
+        logTrace("spontaneous.selected", { turnId:context.turn_id, sessionId:liveService.session?.id,
+            proposals:context.behavior_proposals, imu:behaviorArchitecture.snapshot().state.imu });
+    }
+    return context;
 }
 
 async function submitObservation(input, options) {
+    // These are unsolicited sensor, outcome and spontaneous events. User turns enter separately.
+    if (sleeping()) {
+        await ingestObservation(input, { forcePersist: true });
+        return null;
+    }
+    const epoch = sleep.epoch;
     const context = await buildCognitiveContext(input, options);
-    await dispatchCognitiveContext(context);
+    await dispatchCognitiveContext(context, { valid: () => !sleeping() && epoch === sleep.epoch });
     return context;
 }
 
 async function dispatchCognitiveContext(context, { releaseLeaseOnFailure = true, waitForResult = false, valid } = {}) {
-    const submitted = context.trigger.type === "audio.cough_detected"
-        ? liveBridge.submitCoughContext(context, { valid }) : liveBridge.submitContext(context);
-    const job = submitted.then((result) => {
-        behaviorArchitecture.acknowledgeProposalLease(context.turn_id);
+    const spontaneous = context.trigger.type === "system.spontaneous_tick";
+    let decision = "cancelled";
+    const submitted = spontaneous
+        ? liveBridge.submitSpontaneous(context, () => (!valid || valid()) && spontaneousAllowed(context),
+            value => { decision = value; })
+        : context.trigger.type === "audio.cough_detected"
+        ? liveBridge.submitCoughContext(context, { valid }) : liveBridge.submitContext(context, null, valid);
+    const job = submitted.catch((error) => {
+        if ((valid && !valid()) || (spontaneous && error.message === "Backend request superseded")) return null;
+        throw error;
+    }).then((result) => {
+        if (spontaneous) logTrace("spontaneous.decision", { turnId: context.turn_id, decision });
+        if (spontaneous && decision === "cancelled") behaviorArchitecture.releaseProposalLease(context.turn_id);
+        else behaviorArchitecture.acknowledgeProposalLease(context.turn_id, spontaneous ? decision : "spoken");
         return result;
     }).catch((error) => {
         if (releaseLeaseOnFailure) behaviorArchitecture.releaseProposalLease(context.turn_id);
@@ -176,23 +217,43 @@ const monitorCapabilities = consoleMonitorCapabilities({ vision: config.vision, 
 const dashboardClients = new Set();
 const recentActivity = [];
 let activitySequence = 0;
+const sleep = new SleepController(fixedSchedule(config.behavior.sleep), {
+    onChange(value, reason) {
+        const title = value.until ? "一時覚醒" : value.state === "sleeping" ? "入眠" : "起床";
+        if (value.state === "sleeping") behaviorArchitecture.clearProposals();
+        recordActivity({ category: "behavior", service: "kernel", title, summary: reason });
+        broadcastDashboard("sleep", value);
+        const change = createObservation({ type: "internal.sleep_changed", source: "kernel",
+            payload: { ...value, reason } });
+        runtimeReady.then(() => eventStore.append(change, { force: true }))
+            .catch(error => console.error("Sleep transition log failed:", error.message));
+        // Avoid re-entering sync when it was the first caller to observe a boundary.
+        queueMicrotask(() => liveService?.sync());
+    },
+});
+function sleeping() { return sleep.snapshot().state === "sleeping"; }
+sleep.snapshot();
+setInterval(() => sleep.snapshot(), 1000).unref();
+
 let managedCoughBridge;
 const coughService = new CoughDetectionService({
     config: config.coughDetection,
+    canReact: () => !sleeping(),
     storagePath: path.resolve(repositoryDirectory, config.coughDetection?.storagePath
         ?? path.join(path.dirname(config.persistence.eventLogPath), "cough-settings.json")),
     hasObservation: (id) => eventStore.has(id),
     observe: async (input, { forward, valid }) => {
         if (forward) {
+            const epoch = sleep.epoch;
             const context = await buildCognitiveContext(input, { consumeProposals: false });
-            await dispatchCognitiveContext(context, { valid });
+            await dispatchCognitiveContext(context, { valid: () => !sleeping() && epoch === sleep.epoch && valid() });
         } else await ingestObservation(input, { forcePersist: true });
     },
     onChange: (state) => {
         updateService("beats", { status: !state.enabled ? "disabled" : state.bridge.status === "running" ? "online"
             : state.bridge.status === "error" ? "degraded" : "idle",
         detail: !state.enabled ? "Cough detection disabled" : state.bridge.error
-            || (state.bridge.status === "running" ? "BEATs process running (including model loading)" : "Preparing cough detection") });
+            || (state.bridge.status === "running" ? "BEATs inference ready" : "Preparing cough detection") });
         broadcastDashboard("cough_detection", state);
     },
 });
@@ -206,8 +267,10 @@ const deepSortService = new DeepSortService({
 });
 
 const serviceState = {
+    imu: { status: config.imu?.enabled ? "checking" : "disabled", label: "BNO055 IMU" },
     live: { status: LIVE_ENABLED ? "idle" : "disabled", label: "Live conversation",
-        detail: LIVE_ENABLED ? (process.env.OPENAI_API_KEY ? "Start from the dashboard" : "Set OPENAI_API_KEY") : "Disabled in config" },
+        detail: LIVE_ENABLED ? (conversationApiKey ? "Start from the dashboard"
+            : `Set ${ELEVEN_ENABLED ? "ELEVENLABS_API_KEY" : "OPENAI_API_KEY"}`) : "Disabled in config" },
     kernel: { status: "online", label: "Kernel API", detail: `Port ${config.server.port}` },
     responses: { status: process.env.OPENAI_API_KEY ? "idle" : "offline", label: "Responses API",
         detail: process.env.OPENAI_API_KEY ? config.responses.model : "Set OPENAI_API_KEY" },
@@ -315,7 +378,7 @@ function markEndpointRequest(route, statusCode, durationMs, payload) {
 }
 
 function dashboardBehaviorSnapshot() {
-    return behaviorArchitecture.snapshot();
+    return { sleep: sleep.snapshot(), ...behaviorArchitecture.snapshot() };
 }
 
 function publicSensorState() {
@@ -370,29 +433,39 @@ function publicDashboardState() {
             coughDetectionEndpoint: config.routes.coughDetection,
             deepSortEndpoint: config.routes.deepSort,
             monitors: monitorCapabilities,
-            live: { enabled: LIVE_ENABLED, iceTimeoutMs: config.live.iceTimeoutMs,
+            live: { enabled: LIVE_ENABLED, provider: config.live.provider ?? "openai", iceTimeoutMs: config.live.iceTimeoutMs,
                 silenceWarningSeconds: config.live.silenceWarningSeconds,
                 silenceWarningRepeatSeconds: config.live.silenceWarningRepeatSeconds,
                 silenceAudioLevel: config.live.silenceAudioLevel, audioStatsIntervalMs: config.live.audioStatsIntervalMs,
-                ready: Boolean(process.env.OPENAI_API_KEY) },
+                ready: Boolean(conversationApiKey), keyName: ELEVEN_ENABLED ? "ELEVENLABS_API_KEY" : "OPENAI_API_KEY" },
             actions: ["led_change", "tear"],
         },
     };
 }
 
 function liveBodyContext() {
-    return bodyContext(behaviorArchitecture.snapshot(), config.live);
+    return bodyContext(dashboardBehaviorSnapshot(), config.live);
 }
 
-liveService = new LiveSessionService({
+const ConversationService = ELEVEN_ENABLED ? ElevenSessionService : LiveSessionService;
+liveService = new ConversationService({
+    onTrace: logTrace,
     config: config.live,
-    apiKey: process.env.OPENAI_API_KEY,
+    apiKey: conversationApiKey,
     fetchImpl: fetch,
     socketFactory: (url, options) => new WebSocket(url, options),
     conversations: conversationStore,
     memory: memoryStore,
+    onDiagnostic: logApi,
     bootstrap: async () => {
         const searchNotice = config.responses.webSearchEnabled ? "" : "\nこのセッションでは公開 Web 検索は利用できません。";
+        const local = path.join(path.dirname(path.resolve(repositoryDirectory, config.live.conversationPath)), "voice-profile.md");
+        if (ELEVEN_ENABLED && fs.existsSync(local)) {
+            const profile = fs.readFileSync(local, "utf8").trim();
+            if (profile) return `Execution role: Live voice frontend.\n\n${controlInstructions.replace(
+                "No character/persona configuration is in use.", "Use the local voice profile below for conversational delivery only."
+            )}${searchNotice}\n\n${profile}`;
+        }
         return `Execution role: Live voice frontend.\n\n${controlInstructions}${searchNotice}`;
     },
     getContext: liveBodyContext,
@@ -400,7 +473,7 @@ liveService = new LiveSessionService({
         recordActivity({ category: "communication", direction: "inbound", service: "live",
             title: "Live delegation requested", summary: "Live requested a backend task" });
         try {
-            await liveBridge.delegate(task);
+            return await liveBridge.delegate(task);
         } catch (error) {
             if (liveService.isCurrent(task)) {
                 recordActivity({ category: "communication", status: "error", service: "responses",
@@ -411,7 +484,7 @@ liveService = new LiveSessionService({
     },
     onTranscript: (entry) => {
         if (entry.role !== "user") return;
-        liveBridge.observeTranscript(entry);
+        if (!ELEVEN_ENABLED) liveBridge.observeTranscript(entry);
         // Update interaction recency without turning every transcript fragment into an LLM request.
         return ingestObservation({ id: entry.id, type: "interaction.live_activity", source: "live",
             payload: { session_id: entry.session_id } }, { persist: false });
@@ -427,7 +500,7 @@ liveService = new LiveSessionService({
         if (status.status === "active") lastMemoryTickAt = Date.now();
         updateService("live", { status: status.contextWarning ? "degraded" : status.status === "active" ? "online"
             : status.status === "error" ? "degraded" : status.status,
-        label: "Live conversation", detail: status.lastError || status.contextWarning || status.status });
+        label: ELEVEN_ENABLED ? "Eleven conversation" : "Live conversation", detail: status.lastError || status.contextWarning || status.status });
         broadcastDashboard("live", status);
     },
     onFlush: () => {
@@ -1018,7 +1091,7 @@ coughReady.then(() => updateService("beats", { status: coughService.enabled ? "i
 app.use("/dashboard", express.static(dashboardDirectory, {
     extensions: ["html"],
     etag: true,
-    maxAge: "5m",
+    maxAge: 0, // Revalidate the console and its modules together after a restart.
 }));
 
 app.get("/", (req, res) => {
@@ -1095,7 +1168,7 @@ app.post(config.routes.yoloEvent, async (req, res) => {
     processedVisionEventIds.add(event.event_id);
 
     try {
-        await submitObservation({
+        await ingestObservation({
             id: event.event_id,
             type: `vision.${event.type}`,
             source: event.source,
@@ -1147,7 +1220,7 @@ app.post(config.routes.touchSensorInput, async (req, res) => {
 
     console.log("accepted touch event:", semanticEvent);
     try {
-        await submitObservation({
+        await ingestObservation({
             type: `touch.${action}`,
             source: config.touch.source,
             observed_at: event.timestamp,
@@ -1181,9 +1254,9 @@ app.post(config.routes.audioClassification, async (req, res) => {
         payload: { label: event.label.trim(), level: event.level ?? null },
     };
     try {
-        if (config.audio.forwardToLlm) await submitObservation(input);
-        else await ingestObservation(input);
-        return res.json({ status: "OK", forwarded_to_llm: config.audio.forwardToLlm });
+        const forwarded = config.audio.forwardToLlm && Boolean(await submitObservation(input));
+        if (!config.audio.forwardToLlm) await ingestObservation(input);
+        return res.json({ status: "OK", forwarded_to_llm: forwarded });
     } catch (error) {
         return res.status(503).json({ error: error.message });
     }
@@ -1212,20 +1285,69 @@ app.post(config.routes.internalState, async (req, res) => {
     }
 });
 
-app.get(config.routes.behaviorState, (req, res) => {
-    res.set("Cache-Control", "no-store");
-    res.json(behaviorArchitecture.snapshot());
+app.post("/api/behavior/wake", (req, res) => {
+    if (!req.is("application/json") || (req.headers.origin && !config.live.allowedOrigins.includes(req.headers.origin))) {
+        return res.sendStatus(403);
+    }
+    res.json(sleep.wake());
 });
 
+app.get(config.routes.behaviorState, (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.json(dashboardBehaviorSnapshot());
+});
+
+const spontaneousConfig = config.behavior.spontaneous;
+const autoReview = spontaneousConfig.enabled && spontaneousConfig.armed;
+let reviewing = false;
+let reviewAgain = false;
+let retryAfter = 0;
+
+function spontaneousAllowed(context) {
+    const snapshot = behaviorArchitecture.snapshot();
+    if (sleeping() || liveService.canRemark?.() === false) return false;
+    if (!actionGate.evaluateSpeech({ trigger: { type: "system.spontaneous_tick" },
+        world: { room_occupied: snapshot.world.room.is_occupied.value } }).allowed) return false;
+    return !context || Boolean(context.behavior_proposals?.length &&
+        context.behavior_proposals.every(p => behaviorArchitecture.isCurrentProposal(p, snapshot)));
+}
+
+function requestSpontaneousReview() {
+    if (!autoReview || !responsesBackend.apiKey || Date.now() < retryAfter) return;
+    if (reviewing) {
+        reviewAgain = true;
+        return;
+    }
+    runSpontaneousBehaviorTick().catch(error => {
+        console.error("spontaneous behavior tick failed:", error.message);
+    });
+}
+
 async function runSpontaneousBehaviorTick() {
-    const eligible = behaviorArchitecture.peekPendingProposals()
-        .some((proposal) => proposal.priority >= config.behavior.spontaneous.minimum_priority);
-    if (!eligible) return null;
-    return submitObservation({
-        type: "system.spontaneous_tick",
-        source: "kernel",
-        payload: { reason: "pending_behavior_proposal" },
-    }, { minimumProposalPriority: config.behavior.spontaneous.minimum_priority });
+    if (reviewing || !spontaneousAllowed()) return null;
+    const minimumProposalPriority = spontaneousConfig.minimum_priority;
+    if (!behaviorArchitecture.peekPendingProposals().some(p => p.priority >= minimumProposalPriority)) return null;
+    reviewing = true;
+    const epoch = sleep.epoch;
+    try {
+        const context = await buildCognitiveContext({
+            type: "system.spontaneous_tick", source: "kernel", payload: { reason: "pending_behavior_proposal" },
+        }, { minimumProposalPriority });
+        if (!context.behavior_proposals?.length) return null;
+        await dispatchCognitiveContext(context, {
+            waitForResult: true, valid: () => !sleeping() && epoch === sleep.epoch,
+        });
+        return context;
+    } catch (error) {
+        retryAfter = Date.now() + 5000;
+        throw error;
+    } finally {
+        reviewing = false;
+        if (reviewAgain) {
+            reviewAgain = false;
+            queueMicrotask(requestSpontaneousReview);
+        }
+    }
 }
 
 app.post(config.routes.behaviorTick, async (req, res) => {
@@ -1296,9 +1418,39 @@ const kernelServer = app.listen(config.server.port, () => {
         service: "kernel",
     });
 });
+if (ELEVEN_ENABLED) mountElevenMedia(kernelServer, { service: liveService, config: config.live });
+
+// Fixed SDK files only: no general node_modules directory is exposed.
+const elevenAssetLimit = rateLimit({
+    windowMs: 60_000,
+    limit: 60,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+});
+for (const [name, relative] of Object.entries({
+    "client.js": "@elevenlabs/client/dist/lib.iife.js",
+    "rawAudioProcessor.js": "@elevenlabs/client/worklets/rawAudioProcessor.js",
+    "audioConcatProcessor.js": "@elevenlabs/client/worklets/audioConcatProcessor.js",
+    "libsamplerate.worklet.js": "@alexanderolsen/libsamplerate-js/dist/libsamplerate.worklet.js",
+})) {
+    app.get(`/vendor/eleven/${name}`, elevenAssetLimit, (_req, res) => {
+        res.sendFile(relative, { root: path.join(repositoryDirectory, "node_modules") });
+    });
+}
 
 let shuttingDown = false;
+const imuController = new AbortController();
+if (config.imu?.enabled && monitorCapabilities.poseMonitorUrl) {
+    streamImu(monitorCapabilities.poseMonitorUrl, config.imu, imuController.signal,
+        ({ input, checkpoint }) => ingestObservation(input, { persist: checkpoint }),
+        status => {
+            if (serviceState.imu.status !== status) updateService("imu", { status,
+                detail: status === "online" ? "Receiving motion samples" : "Check HAL motion stream and clock sync" });
+        }).catch(error => updateService("imu", { status: "error", detail: error.message }));
+}
+
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, async () => {
+    imuController.abort();
     if (shuttingDown) return;
     shuttingDown = true;
     try {
@@ -1307,24 +1459,25 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, async () => {
             if (liveService.session && !liveService.session.closeConfirmed) await liveService.stop(liveService.session.token);
             await conversationStore.queue;
             await apiDiagnostics.queue;
+            await trace?.queue;
         }
     } finally { kernelServer.close(); process.exit(0); }
 });
 
-if (config.behavior.spontaneous.enabled && config.behavior.spontaneous.armed) {
-    let spontaneousTickRunning = false;
-    const timer = setInterval(async () => {
-        if (spontaneousTickRunning || !responsesBackend.apiKey) return;
-        spontaneousTickRunning = true;
-        try {
-            await runSpontaneousBehaviorTick();
-        } catch (err) {
-            console.error("spontaneous behavior tick failed:", err.message);
-        } finally {
-            spontaneousTickRunning = false;
-        }
-    }, config.behavior.spontaneous.interval_ms);
-    timer.unref();
+if (autoReview) {
+    // Recheck blocked events without waiting for the slower drive evaluations.
+    setInterval(requestSpontaneousReview, 1000).unref();
+    for (const [mode, interval] of [["periodic", spontaneousConfig.interval_ms],
+        ["social", spontaneousConfig.social_interval_ms ?? 30000]]) {
+        setInterval(() => {
+            if (sleeping() || !responsesBackend.apiKey) return;
+            const proposals = behaviorArchitecture.evaluatePeriodic({ [mode]: true });
+            if (proposals.length) {
+                logTrace("spontaneous.proposed", { mode, proposals });
+                requestSpontaneousReview();
+            }
+        }, interval).unref();
+    }
 } else if (config.behavior.spontaneous.enabled) {
     console.warn("spontaneous behavior is enabled but not armed; automatic ticks will not run");
 }

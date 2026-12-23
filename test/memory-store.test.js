@@ -15,7 +15,7 @@ const validProposal = {
 };
 
 test("memory proposals remain pending until the Kernel accepts them", async (context) => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "kokomi-memory-test-"));
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "alice-memory-test-"));
     context.after(() => fs.rm(directory, { recursive: true, force: true }));
     const filePath = path.join(directory, "memory.json");
     const store = new MemoryStore({ filePath });

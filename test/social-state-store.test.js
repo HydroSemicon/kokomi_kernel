@@ -6,7 +6,7 @@ import test from "node:test";
 import { SocialStateStore, validateSocialProposals } from "../src/social/social-state-store.js";
 
 test("social boundaries remain pending until accepted and then constrain actions", async (context) => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "kokomi-social-test-"));
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "alice-social-test-"));
     context.after(() => fs.rm(directory, { recursive: true, force: true }));
     const store = new SocialStateStore({ filePath: path.join(directory, "social.json") });
     await store.initialize();

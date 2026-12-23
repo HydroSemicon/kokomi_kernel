@@ -26,7 +26,7 @@ export class ApiDiagnostics {
                 await fs.rename(this.filePath, `${this.filePath}.1`);
                 this.size = 0;
             }
-            await fs.appendFile(this.filePath, line, "utf8");
+            await fs.appendFile(this.filePath, line, { encoding:"utf8", mode:0o600 });
             this.size += bytes;
             this.warned = false;
         }).catch((error) => {

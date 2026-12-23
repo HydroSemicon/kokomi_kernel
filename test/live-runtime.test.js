@@ -183,6 +183,19 @@ test("Live startup sends the entire shared control prompt without using any pers
     });
 });
 
+test("Eleven SDK files share one rate limit without throttling dashboard requests", async (t) => {
+    const base = await startKernel(t);
+    const files = ["client.js", "rawAudioProcessor.js", "audioConcatProcessor.js", "libsamplerate.worklet.js"];
+    for (let i = 0; i < 60; i++) {
+        const response = await fetch(base + "/vendor/eleven/" + files[i % files.length], { method: "HEAD" });
+        assert.equal(response.status, 200);
+    }
+    const blocked = await fetch(base + "/vendor/eleven/client.js");
+    assert.equal(blocked.status, 429);
+    assert.ok(Number(blocked.headers.get("retry-after")) > 0);
+    assert.equal((await fetch(base + "/api/dashboard/status")).status, 200);
+});
+
 test("Eleven voice reaches Responses vision and the action gate through server-owned asynchronous tools", async (t) => {
     const control = await fs.readFile(new URL("../control_prompt.md", import.meta.url), "utf8");
     let agent;

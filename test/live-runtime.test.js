@@ -94,17 +94,39 @@ test("isolated Kernel starts without an API key, serves Live controls, and repor
     assert.equal(status.capabilities.live.enabled, true);
     assert.equal(status.capabilities.live.ready, false);
     assert.equal(status.services.find((item) => item.id === "responses").status, "offline");
-    const page = await (await fetch(`${base}/dashboard/`)).text();
+    const dashboard = await fetch(`${base}/dashboard/`);
+    assert.match(dashboard.headers.get("cache-control"), /max-age=0/u);
+    const page = await dashboard.text();
+    const ids = Array.from(page.matchAll(/\bid="([^"]+)"/gu), (match) => match[1]);
+    assert.equal(new Set(ids).size, ids.length, "dashboard controls have unique IDs");
+    for (const [, anchor] of page.matchAll(/href="#([^"]+)"/gu)) {
+        assert.ok(ids.includes(anchor), `missing dashboard section #${anchor}`);
+    }
+    for (const file of ["app.js", "styles.css"]) {
+        const asset = await fetch(`${base}/dashboard/${file}`);
+        assert.equal(asset.status, 200);
+        assert.match(asset.headers.get("cache-control"), /max-age=0/u);
+        // Explicit revalidation avoids fetch adding Cache-Control: no-cache for a manual validator.
+        const cached = await fetch(`${base}/dashboard/${file}`, {
+            cache: "no-cache", headers: { "If-None-Match": asset.headers.get("etag") },
+        });
+        assert.equal(cached.status, 304);
+    }
     assert.match(page, /id="live-start"/u);
     assert.match(page, /id="live-stop"/u);
     assert.equal((await fetch(`${base}/dashboard/live-client.js`)).status, 200);
     assert.equal((await fetch(`${base}/dashboard/live-audio-monitor.js`)).status, 200);
     assert.match(page, /id="memory-records"/u);
     assert.match(page, /id="vision-camera"/u);
-    assert.match(page, /id="pose-monitor"/u);
+    assert.match(page, /<canvas id="pose-monitor"/u);
+    assert.doesNotMatch(page, /<iframe\b/iu);
+    for (const script of ["pose-monitor.js", "pose-worker.js", "pose-model.js"]) {
+        assert.equal((await fetch(`${base}/dashboard/${script}`)).status, 200);
+    }
     assert.match(page, /id="face-events-enabled"/u);
     assert.equal((await fetch(`${base}/dashboard/perception-monitors.js`)).status, 200);
     assert.equal(status.capabilities.monitors.cameraStreamEndpoint, "/api/perception/vision/deepsort/stream");
+    assert.equal(status.capabilities.monitors.poseStreamEndpoint, "/api/perception/pose/stream");
     assert.equal(status.capabilities.monitors.poseMonitorUrl, "http://192.168.0.118:5002/");
     const create = await fetch(`${base}/api/live/session`, { method: "POST",
         headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" }, body: JSON.stringify({ sdp: "v=0 offer" }) });

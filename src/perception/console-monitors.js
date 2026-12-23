@@ -3,11 +3,13 @@ import https from "node:https";
 import { pipeline } from "node:stream";
 
 export function consoleMonitorCapabilities({ vision, dashboard, route }) {
+    const pose = URL.parse(dashboard?.poseMonitorUrl ?? "http://192.168.0.118:5002/");
     return {
         cameraStreamEndpoint: `${route}/stream`,
         faceEventsEndpoint: `${route}/face-events`,
         visionConsoleUrl: new URL("/", vision.snapshotUrl).href,
-        poseMonitorUrl: dashboard?.poseMonitorUrl ?? "http://192.168.0.118:5002/",
+        poseStreamEndpoint: "/api/perception/pose/stream",
+        poseMonitorUrl: pose && ["http:", "https:"].includes(pose.protocol) ? pose.href : null,
     };
 }
 
@@ -18,33 +20,41 @@ function localControl(req) {
     return !req.get("Origin") || req.get("Origin") === `${req.protocol}://${req.get("host")}`;
 }
 
-export function mountConsoleMonitorRoutes(app, { vision, capabilities, requestTimeoutMs = 5000 }) {
-    const streamUrl = new URL(vision.streamUrl ?? "/stream/annotated", vision.snapshotUrl);
-    const faceEventsUrl = new URL("/face-events", vision.snapshotUrl);
-
-    app.get(capabilities.cameraStreamEndpoint, (_req, res) => {
-        // Forward the original MJPEG bytes with backpressure, without decoding,
-        // re-encoding, buffering whole frames, or introducing a frame timer.
+// Pass both continuous feeds through with backpressure and no frame timer.
+// The timeout covers the initial response only, not the stream lifetime.
+function relayStream(streamUrl, contentType, name, requestTimeoutMs) {
+    return (_req, res) => {
+        const error = `${name} stream is unavailable`;
+        if (!streamUrl) return res.status(503).json({ error });
         const transport = streamUrl.protocol === "https:" ? https : http;
         const upstream = transport.get(streamUrl, (source) => {
             clearTimeout(headerTimer);
-            if (source.statusCode !== 200 || !source.headers["content-type"]?.startsWith("multipart/x-mixed-replace")) {
+            const mime = source.headers["content-type"]?.split(";")[0].trim().toLowerCase();
+            if (source.statusCode !== 200 || mime !== contentType) {
                 source.destroy();
-                return res.status(502).json({ error: "Vision camera stream is unavailable" });
+                return res.status(502).json({ error });
             }
             res.set({ "Content-Type": source.headers["content-type"],
                 "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" });
             res.flushHeaders();
             pipeline(source, res, () => upstream.destroy());
         });
-        const headerTimer = setTimeout(() => upstream.destroy(new Error("Vision stream connection timed out")), requestTimeoutMs);
+        const headerTimer = setTimeout(() => upstream.destroy(new Error(`${name} stream connection timed out`)), requestTimeoutMs);
         upstream.on("error", () => {
             clearTimeout(headerTimer);
-            if (!res.headersSent && !res.destroyed) res.status(503).json({ error: "Vision camera stream is unavailable" });
+            if (!res.headersSent && !res.destroyed) res.status(503).json({ error });
             else res.destroy();
         });
         res.on("close", () => { clearTimeout(headerTimer); upstream.destroy(); });
-    });
+    };
+}
+
+export function mountConsoleMonitorRoutes(app, { vision, capabilities, requestTimeoutMs = 5000 }) {
+    const streamUrl = new URL(vision.streamUrl ?? "/stream/annotated", vision.snapshotUrl);
+    const faceEventsUrl = new URL("/face-events", vision.snapshotUrl);
+    const poseUrl = URL.parse("api/stream", capabilities.poseMonitorUrl);
+    app.get(capabilities.cameraStreamEndpoint, relayStream(streamUrl, "multipart/x-mixed-replace", "Vision camera", requestTimeoutMs));
+    app.get(capabilities.poseStreamEndpoint, relayStream(poseUrl, "application/x-ndjson", "BNO055 pose", requestTimeoutMs));
 
     const faceEvents = async (req, res) => {
         if (req.method === "POST") {

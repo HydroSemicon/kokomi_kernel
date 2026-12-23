@@ -1,11 +1,12 @@
+import { PoseMonitor } from "./pose-monitor.js";
+
 export class PerceptionMonitors {
     constructor({ root = document, fetchImpl = (...args) => fetch(...args), local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname),
-        schedule = (...args) => setTimeout(...args), cancel = (timer) => clearTimeout(timer) } = {}) {
-        Object.assign(this, { fetchImpl, local, schedule, cancel });
+        pose = new PoseMonitor(root), schedule = (...args) => setTimeout(...args), cancel = (timer) => clearTimeout(timer) } = {}) {
+        Object.assign(this, { fetchImpl, local, pose, schedule, cancel });
         const find = (id) => root.querySelector(`#${id}`);
         this.camera = find("vision-camera");
         this.cameraStatus = find("vision-camera-status");
-        this.pose = find("pose-monitor");
         this.toggle = find("face-events-enabled");
         this.label = find("face-events-label");
         this.status = find("face-events-status");
@@ -29,9 +30,7 @@ export class PerceptionMonitors {
             if (this.config?.cameraStreamEndpoint) this.cameraRetry = this.schedule(() => this.connectCamera(), 2000);
         });
         find("camera-reconnect").addEventListener("click", () => this.connectCamera());
-        find("pose-reconnect").addEventListener("click", () => {
-            if (this.config?.poseMonitorUrl) this.pose.src = this.config.poseMonitorUrl;
-        });
+        find("pose-reconnect").addEventListener("click", () => this.pose.connect(this.config?.poseStreamEndpoint));
     }
 
     update(config) {
@@ -39,9 +38,10 @@ export class PerceptionMonitors {
         const previous = this.config;
         this.config = config;
         if (previous?.cameraStreamEndpoint !== config.cameraStreamEndpoint) this.connectCamera();
-        if (previous?.poseMonitorUrl !== config.poseMonitorUrl) this.pose.src = config.poseMonitorUrl;
+        if (!previous || previous.poseStreamEndpoint !== config.poseStreamEndpoint) this.pose.connect(config.poseStreamEndpoint);
         this.visionLink.href = config.visionConsoleUrl;
-        this.poseLink.href = config.poseMonitorUrl;
+        this.poseLink.hidden = !config.poseMonitorUrl;
+        if (config.poseMonitorUrl) this.poseLink.href = config.poseMonitorUrl;
         if (previous?.faceEventsEndpoint !== config.faceEventsEndpoint) {
             this.generation++;
             this.faceState = null;
@@ -128,6 +128,6 @@ export class PerceptionMonitors {
         this.cancel(this.cameraRetry);
         this.config = null;
         this.camera.removeAttribute("src");
-        this.pose.removeAttribute("src");
+        this.pose.close();
     }
 }

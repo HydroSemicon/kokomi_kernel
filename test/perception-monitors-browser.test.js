@@ -5,7 +5,7 @@ import { PerceptionMonitors } from "../dashboard/perception-monitors.js";
 const enabled = { enabled: true, effective_enabled: true, master_event_delivery_enabled: true };
 const disabled = { enabled: false, effective_enabled: false, master_event_delivery_enabled: true };
 const config = { cameraStreamEndpoint: "/vision/stream", faceEventsEndpoint: "/vision/face-events",
-    poseMonitorUrl: "http://pose.test/", visionConsoleUrl: "http://127.0.0.1:5000/" };
+    poseMonitorUrl: "http://pose.test/", poseStreamEndpoint: "/pose/stream", visionConsoleUrl: "http://127.0.0.1:5000/" };
 
 function fixture(fetchImpl, local = true) {
     const elements = new Map();
@@ -21,22 +21,27 @@ function fixture(fetchImpl, local = true) {
         }
         return elements.get(id);
     } };
-    const client = new PerceptionMonitors({ root, fetchImpl, local,
+    const pose = { connections: [], connect(url) { this.connections.push(url); }, close() { this.closed = true; } };
+    const client = new PerceptionMonitors({ root, fetchImpl, local, pose,
         schedule: (callback) => { const id = ++timerId; timers.set(id, callback); return id; },
         cancel: (id) => timers.delete(id) });
-    return { client, element: (id) => root.querySelector(`#${id}`), timers };
+    return { client, element: (id) => root.querySelector(`#${id}`), timers, pose };
 }
 
 const response = (state, ok = true) => ({ ok, json: async () => state });
 const flush = async () => { await new Promise((resolve) => setImmediate(resolve)); };
 
-test("dashboard snapshots keep the existing camera stream and pose iframe alive", async () => {
+test("dashboard snapshots keep camera and pose streams alive and reconnect them independently", async () => {
     const f = fixture(async () => response(enabled));
     f.client.update(config);
     await flush();
     for (let i = 0; i < 20; i++) f.client.update({ ...config });
     assert.deepEqual(f.element("vision-camera").srcWrites, [config.cameraStreamEndpoint]);
-    assert.deepEqual(f.element("pose-monitor").srcWrites, [config.poseMonitorUrl]);
+    assert.deepEqual(f.pose.connections, [config.poseStreamEndpoint]);
+    assert.equal(f.element("pose-monitor-link").href, config.poseMonitorUrl);
+    f.element("pose-reconnect").listeners.click();
+    assert.deepEqual(f.pose.connections, [config.poseStreamEndpoint, config.poseStreamEndpoint]);
+    assert.equal(f.element("vision-camera").srcWrites.length, 1);
     assert.equal(f.element("face-events-enabled").disabled, false);
     f.element("vision-camera").listeners.error();
     const retry = f.timers.get(f.client.cameraRetry);
@@ -45,6 +50,7 @@ test("dashboard snapshots keep the existing camera stream and pose iframe alive"
     f.element("vision-camera").listeners.load();
     assert.equal(f.element("vision-camera-status").hidden, true);
     f.client.close();
+    assert.equal(f.pose.closed, true);
     assert.equal(f.timers.size, 0);
 });
 

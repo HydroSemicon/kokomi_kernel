@@ -197,7 +197,7 @@ const coughService = new CoughDetectionService({
         updateService("beats", { status: !state.enabled ? "disabled" : state.bridge.status === "running" ? "online"
             : state.bridge.status === "error" ? "degraded" : "idle",
         detail: !state.enabled ? "Cough detection disabled" : state.bridge.error
-            || (state.bridge.status === "running" ? "BEATs process running (including model loading)" : "Preparing cough detection") });
+            || (state.bridge.status === "running" ? "BEATs inference ready" : "Preparing cough detection") });
         broadcastDashboard("cough_detection", state);
     },
 });

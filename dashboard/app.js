@@ -288,11 +288,14 @@ function renderCoughDetection(snapshot) {
     const toggle = $("#cough-enabled");
     toggle.disabled = !cough || coughSaving;
     toggle.checked = cough?.enabled === true;
-    $("#cough-switch-label").textContent = cough?.enabled ? "ON" : "OFF";
     const bridge = cough?.bridge;
-    $("#cough-status").textContent = !cough?.enabled ? "停止中 · マイクを使用しません"
+    $("#cough-switch-label").textContent = !cough ? "不明" : !cough.enabled ? "OFF"
+        : bridge?.status === "error" ? "エラー" : bridge?.status === "running" ? "稼働中" : "起動中";
+    $("#cough-status").textContent = !cough ? "状態を取得しています"
+        : !cough.enabled ? "停止中 · マイクを使用しません"
         : bridge?.status === "error" ? `検出プロセスのエラー: ${bridge.error || "起動を確認してください"}`
-        : bridge?.status === "running" ? "咳検出プロセス稼働中 · 初回はモデルの読み込みに時間がかかります"
+        : bridge?.status === "running" ? "起動完了 · マイク入力と初回の推論を確認しました"
+        : bridge?.status === "starting" ? "起動中 · モデルを読み込み、初回の音声推論を待っています"
         : cough?.managedProcess ? "咳検出を起動しています"
         : "外部の咳検出プロセスを待っています";
     $("#cough-last-detected").textContent = cough?.lastDetectedAt
@@ -304,13 +307,15 @@ function bindCoughDetection() {
     $("#cough-enabled").addEventListener("change", async (event) => {
         const enabled = event.target.checked;
         coughSaving = true;
+        const previous = state.snapshot.coughDetection;
+        $("#cough-switch-label").textContent = enabled ? "起動中" : "停止中";
         event.target.disabled = true;
         try {
             const response = await fetch(state.snapshot.capabilities.coughDetectionEndpoint, { method: "POST",
                 headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }) });
             const result = await response.json();
             if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
-            state.snapshot.coughDetection = result;
+            if (state.snapshot.coughDetection === previous) state.snapshot.coughDetection = result;
             showToast(enabled ? "咳検出をONにしました" : "咳検出をOFFにしました",
                 enabled ? "咳検出を開始します" : "咳検出を停止します");
         } catch (error) {
@@ -327,7 +332,7 @@ const localConsole = ["localhost", "127.0.0.1", "[::1]"].includes(window.locatio
 const deepSortStatusLabels = {
     stopped: "停止中",
     starting: "DeepSORT を起動しています",
-    running: "DeepSORT プロセス稼働中 · モデル読み込み中も含みます",
+    running: "起動中 · カメラの初回フレーム処理を待っています",
     stopping: "DeepSORT を停止しています",
 };
 
@@ -336,8 +341,10 @@ function renderDeepSort(snapshot) {
     const toggle = $("#deepsort-enabled");
     toggle.disabled = !deepSort || deepSortSaving || !localConsole;
     toggle.checked = deepSort?.enabled === true;
-    $("#deepsort-switch-label").textContent = deepSort?.enabled ? "ON" : "OFF";
+    $("#deepsort-switch-label").textContent = !deepSort ? "不明" : deepSort.error ? "エラー"
+        : !deepSort.enabled ? "OFF" : deepSort.ready ? "稼働中" : "起動中";
     $("#deepsort-status").textContent = !localConsole ? "起動・停止はカーネルと同じPCのコンソールで行ってください"
+        : deepSort?.ready ? "起動完了 · カメラの初回フレーム処理を確認しました"
         : deepSort?.error ?? deepSortStatusLabels[deepSort?.status] ?? "状態を取得しています";
 }
 
@@ -346,6 +353,7 @@ function bindDeepSort() {
     toggle.addEventListener("change", async () => {
         const previous = state.snapshot.deepSort;
         deepSortSaving = true;
+        $("#deepsort-switch-label").textContent = toggle.checked ? "起動中" : "停止中";
         toggle.disabled = true;
         try {
             const response = await fetch(state.snapshot.capabilities.deepSortEndpoint, { method: "POST",

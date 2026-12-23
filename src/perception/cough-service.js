@@ -81,7 +81,7 @@ export class CoughDetectionService {
     }
 
     heartbeat(input) {
-        if (!object(input) || !["running", "stopped", "error"].includes(input.status)
+        if (!object(input) || !["starting", "running", "stopped", "error"].includes(input.status)
             || (input.error != null && (typeof input.error !== "string" || input.error.length > 500))) {
             throw new TypeError("Invalid BEATs bridge heartbeat");
         }
@@ -105,7 +105,10 @@ export class CoughDetectionService {
                 await fs.writeFile(temporary, `${JSON.stringify({ enabled })}\n`, "utf8");
                 await fs.rename(temporary, this.storagePath);
             }
-            if (this.enabled !== enabled) this.generation++;
+            if (this.enabled !== enabled) {
+                this.generation++;
+                this.bridge = null;
+            }
             this.enabled = enabled;
             this.onChange(this.snapshot());
             return this.snapshot();

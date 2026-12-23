@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { interactionTrace } from "../src/live/interaction-trace.js";
 import { ApiDiagnostics } from "../src/live/api-diagnostics.js";
 import { ResponsesBackend } from "../src/live/responses-backend.js";
 import { LlmResponseProtocol } from "../src/protocol/llm-response.js";
@@ -32,6 +33,27 @@ test("explicit spontaneous silence passes the real audit without speech or a ret
     reply.actions = [];
     delete reply.result;
     await assert.rejects(backend.run({ ...tick, task: "live_control" }), /require a result/);
+});
+
+test("local trace joins JSON request and response but excludes credentials and media", async t => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "alice-trace-"));
+    const file = path.join(directory, "trace.jsonl");
+    t.after(async () => { await fs.rm(file,{force:true}); await fs.rmdir(directory); });
+    const trace = interactionTrace(file, ["private-test-key"]);
+    const backend = new ResponsesBackend({config,apiKey:"private-test-key",instructions:"test",
+        onTrace:trace.record, audit:payload=>({payload,valid:true,ok:true}),
+        fetchImpl:async()=>Response.json({status:"completed",output:[{type:"message",role:"assistant",
+            status:"completed",content:[{type:"output_text",text:JSON.stringify({turn_id:"t",result:null,actions:[],requests:[]})}]}]})});
+    await backend.run({task:"live_control",turn_id:"t",self:{body:{subject:"self"}},token:"do-not-store",
+        note:"private-test-key"}, {image:{mimeType:"image/png",buffer:Buffer.from("private-image")}});
+    await trace.queue;
+    const raw=await fs.readFile(file,"utf8");
+    assert.doesNotMatch(raw,/private-test-key|do-not-store|data:image|cHJpdmF0ZS1pbWFnZQ/);
+    const [request,response]=raw.trim().split("\n").map(line=>JSON.parse(line));
+    assert.equal(request.clientRequestId,response.clientRequestId);
+    assert.equal(request.turnId,"t");
+    assert.equal(JSON.parse(request.body.input[0].content[0].text).self.body.subject,"self");
+    assert.equal(JSON.parse(response.body.output[0].content[0].text).result,null);
 });
 
 test("diagnostics correlate provider metadata and rejected evidence counts without writing content", async (t) => {

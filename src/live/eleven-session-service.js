@@ -37,6 +37,7 @@ export class ElevenSessionService extends LiveSessionService {
     constructor(options) {
         super(options);
         this.eleven = options.config.eleven;
+        this.trace = options.onTrace ?? (() => {});
         this.onDiagnostic = options.onDiagnostic ?? (() => {});
         if (!Number.isInteger(this.eleven.maxSessionSeconds) || this.eleven.maxSessionSeconds < 10
             || this.eleven.maxSessionSeconds > 3600) throw new TypeError("Invalid live.eleven.maxSessionSeconds");
@@ -143,7 +144,9 @@ export class ElevenSessionService extends LiveSessionService {
         session.connectTimer = setTimeout(() => this.fail(session, "Eleven audio startup timed out"), this.config.requestTimeoutMs);
         socket.on("open", () => {
             if (session.closing || session.finished) { socket.close(); return; }
-            this.send(session, session.initiation);
+            const sent = this.send(session, session.initiation);
+            this.trace("eleven.initiation", { sessionId:session.id, sent,
+                override:session.initiation.conversation_config_override });
             delete session.initiation;
         });
         socket.on("message", (bytes) => {
@@ -244,6 +247,11 @@ export class ElevenSessionService extends LiveSessionService {
             if (session.seen.has(id)) return;
             session.seen.add(id);
             session.lastSpeechAt = this.clock();
+            const pending = session.pendingRemark;
+            session.pendingRemark = null;
+            this.trace("eleven.transcript", { sessionId: session.id, providerEventId: data.event_id,
+                role: user ? "user" : "assistant", text,
+                precedingRemarkTurnId: !user && pending && this.clock()-pending.at < 15000 ? pending.id : null });
             if (user && text.trim()) session.nonSpeech = false;
             if (session.seen.size > 10000) session.seen.delete(session.seen.values().next().value);
             const offset = Math.max(0, this.clock() - session.startedAt);
@@ -264,6 +272,9 @@ export class ElevenSessionService extends LiveSessionService {
             // Avoid logging upstream error bodies, which may echo session data.
             this.fail(session, "Eleven rejected a conversation event; check agent settings");
         } else if (["interruption", "vad_score", "agent_response_correction", "agent_response_metadata", "agent_speaker"].includes(event.type)) {
+            if (event.type === "agent_response_correction" || event.type === "interruption") {
+                this.trace("eleven." + event.type, { sessionId:session.id, data:event });
+            }
             this.toClient(session, event);
         }
     }
@@ -288,7 +299,9 @@ export class ElevenSessionService extends LiveSessionService {
         if (sent) {
             session.nonSpeech = true;
             session.lastCueAt = this.clock();
+            session.pendingRemark = { id:context.turn_id, at:session.lastCueAt };
         }
+        this.trace("eleven.remark", { sessionId:session.id, turnId:context.turn_id, sent, text:session.remarkCue });
         return sent;
     }
 
@@ -299,6 +312,7 @@ export class ElevenSessionService extends LiveSessionService {
         if (sent) {
             session.nonSpeech = true;
             session.lastCueAt = this.clock();
+            session.pendingRemark = null;
         }
         this.onDiagnostic("eleven.cough.submitted", { sessionId: session.id, sent });
         return sent;
@@ -357,6 +371,7 @@ export class ElevenSessionService extends LiveSessionService {
         // never claim that the model consumed them. They are not user messages.
         const sent = this.send(session, { type: "contextual_update", text: `Kernel ${kind}: ${content}`,
             ...(kind === "thinking" && content === this.getContext().facts ? { context_id: "kernel_body" } : {}) });
+        this.trace("eleven.context", { sessionId:session.id, kind, sent, content });
         this.onDiagnostic("eleven.context.submitted", { sessionId: session.id, kind, sent, bytes: Buffer.byteLength(content) });
         return sent;
     }

@@ -1,0 +1,50 @@
+flowchart TB
+    accTitle: Kokomi Kernel 全体概要 — Eleven会話とResponses推論
+    accDescr: 会話、身体状態、制御判断、実行、長期記憶を分離した現在の既定構成。
+
+    U["ユーザー"]
+    UI["ブラウザ・操作コンソール<br/>マイク／スピーカー／開始・終了"]
+    SERVER["カーネルの会話接続管理<br/>認証・文字起こし・結果中継"]
+    ELEVEN["Eleven Realtime v1 Mini<br/>通常会話・音声生成・短期文脈"]
+    INPUT["環境・人物・タッチ・音<br/>内部身体信号"]
+    STATE["カーネルの身体・世界モデル<br/>観測の鮮度・定性的な環境・欲求"]
+    TASK["非同期要求と推論文脈の構成<br/>LiveKernelBridge / ContextComposer"]
+    RESP["OpenAI Responses / gpt-6-luna<br/>制御判断・静止画解析・Web検索"]
+    GATE["応答検証 → ActionGate<br/>ターン照合・現在の許可・重複制限"]
+    HW["機体・外部サービス<br/>LED／涙機構／顔登録／Bluesky"]
+    OUTCOME["実際の結果を確定<br/>成功・失敗・拒否・不明"]
+    JOURNAL[("会話履歴・観測履歴<br/>チェックポイント")]
+    MEMORY["長期記憶<br/>60秒ごとの抽出・独立検証・採用"]
+
+    U <-->|"音声・操作"| UI
+    UI <-->|"ローカルWS・公式SDK"| SERVER
+    SERVER <-->|"音声・文字起こし"| ELEVEN
+    ELEVEN -->|"非同期 ask_kernel"| TASK
+    INPUT --> STATE -->|"状態・世界・欲求"| TASK
+    STATE -->|"定性的な身体情報"| SERVER
+    UI -->|"テキスト指示"| TASK
+    TASK -->|"文脈JSON・必要な画像"| RESP
+    RESP -->|"構造化JSON"| GATE
+    GATE -->|"許可された行動"| HW --> OUTCOME
+    GATE -->|"読み取り専用の所見"| SERVER
+    OUTCOME -->|"確定結果"| SERVER
+    OUTCOME -->|"状態へ反映"| STATE
+    SERVER -->|"確定発話"| JOURNAL
+    STATE -->|"観測記録"| JOURNAL
+    JOURNAL --> MEMORY
+    MEMORY <-->|"抽出・別リクエストで検証"| RESP
+    MEMORY -->|"関連する採用済み記憶"| TASK
+    MEMORY -->|"過去の参考情報"| SERVER
+
+    classDef input fill:#edf4ff,stroke:#5073ad,color:#172c48
+    classDef voice fill:#eaf8fc,stroke:#32829c,color:#163a4d
+    classDef body fill:#fff3dc,stroke:#bf8b32,color:#4e371b
+    classDef llm fill:#f1ebfc,stroke:#8e6bb3,color:#39294e
+    classDef gate fill:#ffe9ed,stroke:#bc6778,color:#542c36
+    classDef memory fill:#e8f6ed,stroke:#518e67,color:#21452d
+    class U,UI,INPUT input
+    class SERVER,ELEVEN voice
+    class STATE,TASK body
+    class RESP llm
+    class GATE,HW,OUTCOME gate
+    class JOURNAL,MEMORY memory

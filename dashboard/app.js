@@ -622,7 +622,7 @@ async function refreshMemory() {
     } catch (error) { target.textContent = `記憶を取得できません: ${error.message}`; }
 }
 
-window.kokomi = {
+window.alice = {
     memory: async (options) => { const records = await listLongTermMemory(options); console.table(records); return records; },
     liveDiagnostics: () => liveClient?.diagnostics(),
 };

@@ -30,8 +30,8 @@ import { BeatsCoughBridge, configuredDetectorCommand } from "./src/perception/be
 import { DeepSortService, mountDeepSortRoutes } from "./src/perception/deepsort-service.js";
 import { consoleMonitorCapabilities, mountConsoleMonitorRoutes } from "./src/perception/console-monitors.js";
 
-const config = JSON.parse(fs.readFileSync(process.env.KOKOMI_CONFIG_PATH
-    ? path.resolve(process.env.KOKOMI_CONFIG_PATH) : new URL("./config.json", import.meta.url), "utf8"));
+const config = JSON.parse(fs.readFileSync((process.env.ALICE_CONFIG_PATH ?? process.env.KOKOMI_CONFIG_PATH)
+    ? path.resolve((process.env.ALICE_CONFIG_PATH ?? process.env.KOKOMI_CONFIG_PATH)) : new URL("./config.json", import.meta.url), "utf8"));
 config.routes.beatsCough ??= "/api/perception/beats/cough";
 config.routes.coughDetection ??= "/api/perception/beats/cough-detection";
 config.routes.beatsHeartbeat ??= "/api/perception/beats/heartbeat";

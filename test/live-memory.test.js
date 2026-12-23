@@ -16,7 +16,7 @@ import { ResponsesBackend } from "../src/live/responses-backend.js";
 const config = JSON.parse(await fs.readFile(new URL("../config.json", import.meta.url), "utf8"));
 
 async function fixture(t) {
-    const folder = await fs.mkdtemp(path.join(os.tmpdir(), "kokomi-live-memory-"));
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), "alice-live-memory-"));
     t.after(() => fs.rm(folder, { recursive: true, force: true }));
     let now = 10000;
     const options = { filePath: path.join(folder, "log.jsonl"), checkpointPath: path.join(folder, "checkpoint.json"), clock: () => now };
@@ -332,7 +332,7 @@ test("repair source mismatches cannot change existing memory", async (t) => {
 });
 
 test("context chunk budgets never split a Unicode character or exceed the token upper bound", () => {
-    const text = "心海🙂".repeat(300);
+    const text = "Alice🙂".repeat(300);
     const chunks = textChunks(text, 450);
     assert.equal(chunks.join(""), text);
     assert.ok(chunks.every((chunk) => textCost(chunk) <= 450 && !chunk.includes("�")));

@@ -1,4 +1,4 @@
-# Kokomi Kernel
+# Alice Kernel
 
 ![Status](https://img.shields.io/badge/status-research%20prototype-6f42c1)
 ![Protocol](https://img.shields.io/badge/cognitive%20protocol-JSON%201.2-0b7285)
@@ -6,7 +6,7 @@
 ![Runtime](https://img.shields.io/badge/runtime-Node.js%20ESM-339933?logo=node.js&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-Kokomi Kernel is the embodied-state and action-control layer for the Waifu 3.0 research platform. It converts real-world observations into persistent state, derives an explicit world model, supplies bounded cognitive context to an LLM, and closes the loop by recording the actual outcome of physical or external actions.
+Alice Kernel is the embodied-state and action-control layer for the Waifu 3.0 research platform. It converts real-world observations into persistent state, derives an explicit world model, supplies bounded cognitive context to an LLM, and closes the loop by recording the actual outcome of physical or external actions.
 
 The Kernel exists to support research on how physical and physiological functions affect human–robot interaction. It is an experimental control and measurement substrate, not a general-purpose assistant framework.
 
@@ -33,7 +33,7 @@ flowchart LR
         BODY["Internal/body signals"]
     end
 
-    subgraph Kernel["Kokomi Kernel"]
+    subgraph Kernel["Alice Kernel"]
         OBS["Typed raw observations"]
         STATE["Persistent state\nknown · unknown · stale"]
         WORLD["Deterministic world model"]
@@ -331,7 +331,7 @@ The console's **長期記憶** section lists accepted records and pending candid
 run `npm run memory:list` (accepted long-term memory) or `npm run memory:list -- --status pending`.
 The Live client warns on screen and with a local beep after 60 seconds of silence in both directions;
 the threshold and repeat interval are configurable in `config.live`.
-Browser DevTools exposes `kokomi.memory()` and `kokomi.liveDiagnostics()` for read-only inspection.
+Browser DevTools exposes `alice.memory()` and `alice.liveDiagnostics()` for read-only inspection.
 `config.live.enabled: false` disables voice while typed requests and kernel inference remain available.
 
 See [the Eleven migration specification](ELEVEN_CONVERSATION.md), [runtime configuration](config.json),

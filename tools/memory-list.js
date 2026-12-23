@@ -14,7 +14,7 @@ try {
         else throw new Error(`Unknown option: ${args[index]}`);
     }
     if (!["accepted", "pending", "rejected", "superseded", "all"].includes(status)) throw new Error("Invalid --status");
-    const configPath = process.env.KOKOMI_CONFIG_PATH ? path.resolve(process.env.KOKOMI_CONFIG_PATH) : path.join(root, "config.json");
+    const configPath = (process.env.ALICE_CONFIG_PATH ?? process.env.KOKOMI_CONFIG_PATH) ? path.resolve((process.env.ALICE_CONFIG_PATH ?? process.env.KOKOMI_CONFIG_PATH)) : path.join(root, "config.json");
     const config = JSON.parse(await fs.readFile(configPath, "utf8"));
     const store = new MemoryStore({ filePath: path.resolve(root, config.memory.storagePath) });
     await store.initialize();

@@ -11,7 +11,7 @@ import WebSocket, { WebSocketServer } from "ws";
 import { elevenAgentUpdate } from "../src/live/eleven-agent.js";
 
 async function startKernel(t, { key = "", route = null, configure = () => {}, onLiveEvent = () => {}, provider = "openai" } = {}) {
-    const folder = await fs.mkdtemp(path.join(os.tmpdir(), "kokomi-live-runtime-"));
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), "alice-live-runtime-"));
     const device = createServer(async (req, res) => {
         res.setHeader("Content-Type", "application/json");
         if (route && await route(req, res)) return;
@@ -55,8 +55,8 @@ async function startKernel(t, { key = "", route = null, configure = () => {}, on
     const configPath = path.join(folder, "config.json");
     await fs.writeFile(configPath, JSON.stringify(config));
     const root = fileURLToPath(new URL("../", import.meta.url));
-    const environment = { ...process.env, KOKOMI_CONFIG_PATH: configPath, OPENAI_API_KEY: key, ELEVENLABS_API_KEY: key,
-        KOKOMI_PERSONA_PATH: path.join(folder, "unused-env-persona.md") };
+    const environment = { ...process.env, ALICE_CONFIG_PATH: configPath, OPENAI_API_KEY: key, ELEVENLABS_API_KEY: key,
+        ALICE_PERSONA_PATH: path.join(folder, "unused-env-persona.md") };
     delete environment.NODE_TEST_CONTEXT;
     const child = spawn(process.execPath, ["alice.js"], { cwd: root, windowsHide: true,
         env: environment,

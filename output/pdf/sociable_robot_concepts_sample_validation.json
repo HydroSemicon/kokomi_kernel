@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-17",
+  "branch": "codex/wai-0014-console-monitors",
+  "head": "233f8a59ab0f8e1e46ba274cf6eaf5a83d99b61a",
+  "pages": 10,
+  "figures": 10,
+  "bookmarks": 10,
+  "source_files": 57,
+  "source_hashes_match": true,
+  "out_of_page_characters": [],
+  "replacement_characters": 0,
+  "embedded_japanese_fonts": {
+    "/AAAAAA+Meiryo-0": true,
+    "/AAAAAB+Meiryo-0": true,
+    "/AAAAAC+Meiryo-0": true,
+    "/AAAAAA+Meiryo-Bold-0": true,
+    "/AAAAAB+Meiryo-Bold-0": true
+  },
+  "reference_links": 13,
+  "link_annotations": 14,
+  "layout_overflow": [],
+  "example_checks": {
+    "runtime": "v22.24.0",
+    "scope": "Synthetic in-memory examples only. No external API, devices, detector process, or private runtime data.",
+    "checked": [
+      "32 Celsius maps to hot and thermal need 0.9",
+      "Temperature known at 10 seconds, stale at 16 seconds; world fact becomes unknown",
+      "Person present and identity unknown remain distinct",
+      "External intoxication 0.5 maps to the configured light speech style",
+      "LED outcome expectation refers to controller acceptance",
+      "Memory ref restores exact user evidence; accepted sample memory is retrievable",
+      "Cough subject remains unidentified; a new event after 10 seconds is recorded without forwarding"
+    ]
+  },
+  "pdf_sha256": "696dfc9b6ec7732c0f0d9c6715cd1563de74ba6d226d669b385cf3979047b808",
+  "visual_review": "All ten pages rendered at 120 dpi and inspected individually. Revised merge arrow on page 7 and final reference locations re-rendered and inspected. No clipping or text overlap.",
+  "scope": "Documentation prototype only. No implementation changes; no full test-suite rerun. No paid API, hardware or participant study."
+}

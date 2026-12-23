@@ -95,7 +95,8 @@ export class LiveKernelBridge {
             if (!this.live.isCurrent(task)) return;
             groups = this.conversations.recent(task.sessionId, this.config.backendHistoryMessages);
             user = groups.filter((group) => group.role === "user"
-                && (!Number.isFinite(task.offsetMs) || group.start_ms <= task.offsetMs)).at(-1);
+                && (task.userEntryId ? group.evidence_event_ids.includes(task.userEntryId)
+                    : (!Number.isFinite(task.offsetMs) || group.start_ms <= task.offsetMs))).at(-1);
             if (user && Date.now() - user.received_at >= this.config.delegationQuietMs) break;
             await new Promise((resolve) => setTimeout(resolve, 100));
         }

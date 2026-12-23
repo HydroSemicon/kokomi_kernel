@@ -1,5 +1,6 @@
 import { BskyAgent } from "@atproto/api";
 import express from "express";
+import { rateLimit } from "express-rate-limit";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -16,6 +17,8 @@ import { LlmResponseProtocol } from "./src/protocol/llm-response.js";
 import WebSocket from "ws";
 import { ConversationStore } from "./src/live/conversation-store.js";
 import { LiveSessionService, LiveError } from "./src/live/session-service.js";
+import { ElevenSessionService } from "./src/live/eleven-session-service.js";
+import { mountElevenMedia } from "./src/live/eleven-media.js";
 import { LiveKernelBridge } from "./src/live/kernel-bridge.js";
 import { MemoryExtractor } from "./src/live/memory-extractor.js";
 import { mountLiveRoutes } from "./src/live/http-routes.js";
@@ -45,6 +48,9 @@ const SENSOR_UNITS = config.sensors.units;
 const TOUCH_SENSOR_BINDINGS = config.touch.sensorBindings;
 
 const LIVE_ENABLED = config.live?.enabled === true;
+const ELEVEN_ENABLED = config.live.provider === "elevenlabs";
+if (![undefined, "openai", "elevenlabs"].includes(config.live.provider)) throw new Error("Invalid live.provider");
+const conversationApiKey = ELEVEN_ENABLED ? process.env.ELEVENLABS_API_KEY : process.env.OPENAI_API_KEY;
 const BSKY_IDENTIFIER = process.env.BSKY_IDENTIFIER;
 const BSKY_PASSWORD = process.env.BSKY_PASSWORD;
 const repositoryDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -207,7 +213,8 @@ const deepSortService = new DeepSortService({
 
 const serviceState = {
     live: { status: LIVE_ENABLED ? "idle" : "disabled", label: "Live conversation",
-        detail: LIVE_ENABLED ? (process.env.OPENAI_API_KEY ? "Start from the dashboard" : "Set OPENAI_API_KEY") : "Disabled in config" },
+        detail: LIVE_ENABLED ? (conversationApiKey ? "Start from the dashboard"
+            : `Set ${ELEVEN_ENABLED ? "ELEVENLABS_API_KEY" : "OPENAI_API_KEY"}`) : "Disabled in config" },
     kernel: { status: "online", label: "Kernel API", detail: `Port ${config.server.port}` },
     responses: { status: process.env.OPENAI_API_KEY ? "idle" : "offline", label: "Responses API",
         detail: process.env.OPENAI_API_KEY ? config.responses.model : "Set OPENAI_API_KEY" },
@@ -370,11 +377,11 @@ function publicDashboardState() {
             coughDetectionEndpoint: config.routes.coughDetection,
             deepSortEndpoint: config.routes.deepSort,
             monitors: monitorCapabilities,
-            live: { enabled: LIVE_ENABLED, iceTimeoutMs: config.live.iceTimeoutMs,
+            live: { enabled: LIVE_ENABLED, provider: config.live.provider ?? "openai", iceTimeoutMs: config.live.iceTimeoutMs,
                 silenceWarningSeconds: config.live.silenceWarningSeconds,
                 silenceWarningRepeatSeconds: config.live.silenceWarningRepeatSeconds,
                 silenceAudioLevel: config.live.silenceAudioLevel, audioStatsIntervalMs: config.live.audioStatsIntervalMs,
-                ready: Boolean(process.env.OPENAI_API_KEY) },
+                ready: Boolean(conversationApiKey), keyName: ELEVEN_ENABLED ? "ELEVENLABS_API_KEY" : "OPENAI_API_KEY" },
             actions: ["led_change", "tear"],
         },
     };
@@ -384,13 +391,15 @@ function liveBodyContext() {
     return bodyContext(behaviorArchitecture.snapshot(), config.live);
 }
 
-liveService = new LiveSessionService({
+const ConversationService = ELEVEN_ENABLED ? ElevenSessionService : LiveSessionService;
+liveService = new ConversationService({
     config: config.live,
-    apiKey: process.env.OPENAI_API_KEY,
+    apiKey: conversationApiKey,
     fetchImpl: fetch,
     socketFactory: (url, options) => new WebSocket(url, options),
     conversations: conversationStore,
     memory: memoryStore,
+    onDiagnostic: logApi,
     bootstrap: async () => {
         const searchNotice = config.responses.webSearchEnabled ? "" : "\nこのセッションでは公開 Web 検索は利用できません。";
         return `Execution role: Live voice frontend.\n\n${controlInstructions}${searchNotice}`;
@@ -400,7 +409,7 @@ liveService = new LiveSessionService({
         recordActivity({ category: "communication", direction: "inbound", service: "live",
             title: "Live delegation requested", summary: "Live requested a backend task" });
         try {
-            await liveBridge.delegate(task);
+            return await liveBridge.delegate(task);
         } catch (error) {
             if (liveService.isCurrent(task)) {
                 recordActivity({ category: "communication", status: "error", service: "responses",
@@ -411,7 +420,7 @@ liveService = new LiveSessionService({
     },
     onTranscript: (entry) => {
         if (entry.role !== "user") return;
-        liveBridge.observeTranscript(entry);
+        if (!ELEVEN_ENABLED) liveBridge.observeTranscript(entry);
         // Update interaction recency without turning every transcript fragment into an LLM request.
         return ingestObservation({ id: entry.id, type: "interaction.live_activity", source: "live",
             payload: { session_id: entry.session_id } }, { persist: false });
@@ -427,7 +436,7 @@ liveService = new LiveSessionService({
         if (status.status === "active") lastMemoryTickAt = Date.now();
         updateService("live", { status: status.contextWarning ? "degraded" : status.status === "active" ? "online"
             : status.status === "error" ? "degraded" : status.status,
-        label: "Live conversation", detail: status.lastError || status.contextWarning || status.status });
+        label: ELEVEN_ENABLED ? "Eleven conversation" : "Live conversation", detail: status.lastError || status.contextWarning || status.status });
         broadcastDashboard("live", status);
     },
     onFlush: () => {
@@ -1296,6 +1305,25 @@ const kernelServer = app.listen(config.server.port, () => {
         service: "kernel",
     });
 });
+if (ELEVEN_ENABLED) mountElevenMedia(kernelServer, { service: liveService, config: config.live });
+
+// Fixed SDK files only: no general node_modules directory is exposed.
+const elevenAssetLimit = rateLimit({
+    windowMs: 60_000,
+    limit: 60,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+});
+for (const [name, relative] of Object.entries({
+    "client.js": "@elevenlabs/client/dist/lib.iife.js",
+    "rawAudioProcessor.js": "@elevenlabs/client/worklets/rawAudioProcessor.js",
+    "audioConcatProcessor.js": "@elevenlabs/client/worklets/audioConcatProcessor.js",
+    "libsamplerate.worklet.js": "@alexanderolsen/libsamplerate-js/dist/libsamplerate.worklet.js",
+})) {
+    app.get(`/vendor/eleven/${name}`, elevenAssetLimit, (_req, res) => {
+        res.sendFile(relative, { root: path.join(repositoryDirectory, "node_modules") });
+    });
+}
 
 let shuttingDown = false;
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, async () => {

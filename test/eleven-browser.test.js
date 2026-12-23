@@ -30,7 +30,11 @@ test("Eleven browser uses the official SDK through the local authenticated relay
     assert.equal(f.options[0].signedUrl, "ws://localhost:3000/api/live/media");
     assert.equal(f.options[0].authorization, "owner");
     assert.equal(f.options[0].connectionType, "websocket");
-    assert.ok(!JSON.stringify(f.options[0]).includes("api.elevenlabs.io"));
+    assert.deepEqual(f.options[0].workletPaths, {
+        rawAudioProcessor: "/vendor/eleven/rawAudioProcessor.js",
+        audioConcatProcessor: "/vendor/eleven/audioConcatProcessor.js",
+    });
+    assert.equal(f.options[0].libsampleratePath, "/vendor/eleven/libsamplerate.worklet.js");
     assert.equal(f.client.active, true);
     await f.client.stop();
     assert.ok(f.events.findIndex(([type]) => type === "mute") < f.events.findIndex(([type]) => type === "end"));

@@ -140,6 +140,7 @@
         "iceTimeoutMs": 10000,
         "heartbeatIntervalMs": 5000,
         "heartbeatTimeoutMs": 20000,
+        "detailedTrace": true,
         "silenceWarningSeconds": 60,
         "silenceWarningRepeatSeconds": 60,
         "silenceAudioLevel": 0.02,

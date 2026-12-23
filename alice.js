@@ -25,6 +25,7 @@ import { mountLiveRoutes } from "./src/live/http-routes.js";
 import { streamImu } from "./src/perception/imu.js";
 import { bodyContext } from "./src/live/body-context.js";
 import { ResponsesBackend } from "./src/live/responses-backend.js";
+import { interactionTrace } from "./src/live/interaction-trace.js";
 import { ApiDiagnostics } from "./src/live/api-diagnostics.js";
 import { CoughDetectionService, mountCoughRoutes } from "./src/perception/cough-service.js";
 import { BeatsCoughBridge, configuredDetectorCommand } from "./src/perception/beats-cough-bridge.js";
@@ -57,6 +58,10 @@ const BSKY_PASSWORD = process.env.BSKY_PASSWORD;
 const repositoryDirectory = path.dirname(fileURLToPath(import.meta.url));
 const apiDiagnostics = new ApiDiagnostics(path.join(
     path.dirname(path.resolve(repositoryDirectory, config.live.conversationPath)), "live-api-diagnostics.jsonl"));
+const trace = config.live.detailedTrace ? interactionTrace(path.join(
+    path.dirname(path.resolve(repositoryDirectory, config.live.conversationPath)), "interaction-trace.jsonl"),
+    [process.env.OPENAI_API_KEY, process.env.ELEVENLABS_API_KEY]) : null;
+const logTrace = (event, fields) => trace?.record(event, fields);
 const logApi = (event, fields) => apiDiagnostics.record(event, fields);
 const behaviorArchitecture = new BehaviorArchitecture({
     config: config.behavior,
@@ -115,6 +120,7 @@ const responsesBackend = new ResponsesBackend({
     instructions: `Execution role: Responses backend.\n\n${controlInstructions}`,
     audit: (payload, options) => responseProtocol.audit(payload, options),
     onDiagnostic: logApi,
+    onTrace: logTrace,
     onRequest: ({ error, durationMs }) => updateService("responses", {
         status: error ? "degraded" : "online", detail: error || config.responses.model, latencyMs: durationMs,
     }),
@@ -135,6 +141,7 @@ async function ingestObservation(input, { forcePersist = false, persist = true }
     if (persist) await eventStore.append(result.observation, { force: forcePersist });
     broadcastDashboard("behavior", dashboardBehaviorSnapshot());
     if (result.proposals.length) {
+        logTrace("spontaneous.proposed", { observationId: result.observation.id, proposals: result.proposals });
         requestSpontaneousReview();
     }
     return result;
@@ -154,6 +161,10 @@ async function buildCognitiveContext(input, { consumeProposals = true, minimumPr
         minimumProposalPriority,
     });
     context.state.sleep = sleep.snapshot().state;
+    if (context.trigger.type === "system.spontaneous_tick") {
+        logTrace("spontaneous.selected", { turnId:context.turn_id, sessionId:liveService.session?.id,
+            proposals:context.behavior_proposals, imu:behaviorArchitecture.snapshot().state.imu });
+    }
     return context;
 }
 
@@ -181,6 +192,7 @@ async function dispatchCognitiveContext(context, { releaseLeaseOnFailure = true,
         if ((valid && !valid()) || (spontaneous && error.message === "Backend request superseded")) return null;
         throw error;
     }).then((result) => {
+        if (spontaneous) logTrace("spontaneous.decision", { turnId: context.turn_id, decision });
         if (spontaneous && decision === "cancelled") behaviorArchitecture.releaseProposalLease(context.turn_id);
         else behaviorArchitecture.acknowledgeProposalLease(context.turn_id, spontaneous ? decision : "spoken");
         return result;
@@ -436,6 +448,7 @@ function liveBodyContext() {
 
 const ConversationService = ELEVEN_ENABLED ? ElevenSessionService : LiveSessionService;
 liveService = new ConversationService({
+    onTrace: logTrace,
     config: config.live,
     apiKey: conversationApiKey,
     fetchImpl: fetch,
@@ -1435,6 +1448,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, async () => {
             if (liveService.session && !liveService.session.closeConfirmed) await liveService.stop(liveService.session.token);
             await conversationStore.queue;
             await apiDiagnostics.queue;
+            await trace?.queue;
         }
     } finally { kernelServer.close(); process.exit(0); }
 });
@@ -1448,6 +1462,7 @@ if (autoReview) {
             if (sleeping() || !responsesBackend.apiKey) return;
             const proposals = behaviorArchitecture.evaluatePeriodic({ [mode]: true });
             if (proposals.length) {
+                logTrace("spontaneous.proposed", { mode, proposals });
                 requestSpontaneousReview();
             }
         }, interval).unref();

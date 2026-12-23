@@ -54,7 +54,15 @@ Elevenの確定済み文字起こしは、同じ話者の発話が2秒以内に�
 
 ElevenLabs の Take turn after silence は30秒に設定する（live.eleven.turnTimeoutSeconds、セットアップ時に反映）。これは無音ターンを完全に停止する設定ではない。セッション開始時の指示で、無音だけを理由とした安否・接続確認を抑制する。Kernel の自発発話は直近の文字起こし・通知から8秒間保留する。音声再生の終了時刻とは異なる。IMUの主体は self.body として伝え、現在の機体の姿勢と安定化欲求を区別する。
 
-診断ログにはセッションID、Eleven会話ID、音声形式、ツールID、リビジョン、送信成否、バイト数、切断コードを記録する。APIキー、署名付きURL、音声本体は診断ログへ書かない。会話本文は従来どおりローカルの会話履歴へ保存し、Gitへ含めない。Eleven側の保存・保持設定は既存エージェントの設定を維持する。
+### 解析用の詳細ログ
+
+live.detailedTrace が true の場合、会話履歴と同じディレクトリの interaction-trace.jsonl に時刻（UTC）付きで追記する。32 MiBを目安に直前の1世代を .1 に保存する。無効化には false に変更して再起動する。既存ログは削除されない。会話・記憶・プロンプト等の私的情報を含むため、ローカルでのみ扱い、ファイルをそのまま共有しない。
+
+- spontaneous.selected で採用した提案、観測、turnId、sessionId を確認する。
+- responses.request と responses.response は clientRequestId で結合する。body は送受信した JSON で、認証ヘッダー、画像本体、既知の秘密値などは対象外。入力の body.input[0].content[0].text と出力メッセージの content 内の text は必要に応じて再度 JSON として解析する。通信失敗や監査結果は通常の診断ログと照合する。
+- eleven.initiation、eleven.context、eleven.remark でセッション指示、身体情報の更新、発話案と送信成否を確認する。sent はローカル送信結果。eleven.transcript はプロバイダーの文字起こしで、再生完了を保証しない。precedingRemarkTurnId は通知から15秒以内の次の応答を示す参考値で、因果関係を確定しない。割り込みと訂正も確認する。
+
+通常の診断ログにはセッションID、Eleven会話ID、音声形式、ツールID、リビジョン、送信成否、バイト数、切断コードを記録する。APIキー、署名付きURL、音声本体は診断ログへ書かない。会話本文は従来どおりローカルの会話履歴へ保存し、Gitへ含めない。Eleven側の保存・保持設定は既存エージェントの設定を維持する。
 
 ## 設定と起動
 

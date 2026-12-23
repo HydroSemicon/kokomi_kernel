@@ -23,6 +23,20 @@ The Kernel exists to support research on how physical and physiological function
 | Spontaneous behavior dispatch | Enabled | Autonomous speech review requires confirmed occupancy |
 | Physical bindings | Partially integrated | BME280, brightness, vision, touch, LED, and tear paths exist; new body hardware remains planned |
 
+## Sleep schedule
+
+`behavior.sleep` sets a daily sleep interval from 23:00 inclusive to 07:00 exclusive
+in Asia/Tokyo. The Kernel keeps voice sessions and typed requests available, requests
+a quieter, sleepy speaking style and records sensor events without initiating
+remarks or cough check-ins. Silence warnings remain visible without a beep.
+
+The console header shows the state and next switch. **起こす（30分）** requests
+temporary wakefulness until the earlier of 30 minutes or scheduled morning.
+Restarting recomputes the schedule without restoring a manual override.
+`GET /api/behavior/state` exposes `sleep`. Transitions are recorded as
+`internal.sleep_changed` observations. Schedule selection lives in
+`src/behavior/sleep.js` so future event-based scheduling can reuse the same behavior.
+
 ## Architectural model
 
 ```mermaid

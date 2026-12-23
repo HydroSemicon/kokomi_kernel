@@ -109,6 +109,10 @@ export class ResponsesBackend {
         if (image) content.push({ type: "input_image", detail: "auto",
             image_url: `data:${image.mimeType};base64,${image.buffer.toString("base64")}` });
         const trace = { task: context.task, attemptId, contextBytes: Buffer.byteLength(content[0].text), imageBytes: image?.buffer.length };
+        if (context.state?.sleep === "sleeping" && context.task === "live_control"
+            && context.trigger?.type === "interaction.user_input" && !context.trigger.payload?.live_session_id) {
+            instructions += "\nテキストの返答 result は少し眠そうで穏やかな短い日本語にする。必要な情報、正確性、操作条件は維持する。";
+        }
         const { message, clientRequestId } = await this.request({ instructions,
             input: [{ role: "user", content }], text: { format: this.formats[context.task] } }, valid, trace);
         const reportAudit = (outcome, fields = {}) => this.onDiagnostic("responses.audit", {

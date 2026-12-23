@@ -50,7 +50,8 @@ export function normalizeCoughEvent(event) {
 
 export class CoughDetectionService {
     constructor({ config = {}, storagePath, clock = () => Date.now(), observe, hasObservation = () => false,
-        onChange = () => {} }) {
+        onChange = () => {}, canReact = () => true }) {
+        this.canReact = canReact;
         this.config = { enabled: false, reactionCooldownMs: 60_000, maxEventAgeMs: 30_000, ...config };
         this.enabled = this.config.enabled === true;
         Object.assign(this, { storagePath, clock, observe, hasObservation, onChange });
@@ -126,8 +127,9 @@ export class CoughDetectionService {
             if (age > this.config.maxEventAgeMs || age < -5000) {
                 return { status: "stale_ignored", forwarded_to_llm: false };
             }
-            const forward = this.lastReactionAt === null
-                || this.clock() - this.lastReactionAt >= this.config.reactionCooldownMs;
+            const suppressed = !this.canReact();
+            const forward = !suppressed && (this.lastReactionAt === null
+                || this.clock() - this.lastReactionAt >= this.config.reactionCooldownMs);
             const generation = this.generation;
             const valid = () => this.enabled && this.generation === generation
                 && this.clock() - Date.parse(input.observed_at) <= this.config.maxEventAgeMs;
@@ -138,7 +140,7 @@ export class CoughDetectionService {
             this.lastDetectedAt = input.observed_at;
             this.acceptedCount++;
             this.onChange(this.snapshot());
-            return { status: forward ? "accepted" : "cooldown_recorded", forwarded_to_llm: forward };
+            return { status: suppressed ? "sleep_recorded" : forward ? "accepted" : "cooldown_recorded", forwarded_to_llm: forward };
         });
     }
 }

@@ -16,5 +16,11 @@ export function bodyContext(snapshot, { intoxicationSignal, quantization }) {
         sober: "現在は素面。普段の話し方に戻す。以前の酔った話し方の指示を解除する。",
         light: "現在は軽い酔い状態。少しゆっくり、語尾を柔らかく話す。",
         moderate: "現在は酔い状態が強まっている。少し甘える調子で、時々短く言い直す。聞き取れる明瞭さは保つ。" }[band];
-    return { facts, style };
+    if (!snapshot.sleep) return { facts, style };
+    const sleeping = snapshot.sleep.state === "sleeping";
+    const sleepStyle = sleeping
+        ? "睡眠中。呼びかけには明瞭に応じ、眠そうに、少しゆっくり穏やかに短めに話す。自然な間や相づちを使い、眠気やあくびを繰り返さない。周囲の変化への自発的な反応や新しい話題は控える。依頼は通常どおり正確に扱う。"
+        : "覚醒中。眠そうな話し方の指示を解除する。";
+    return { facts: facts + (sleeping ? " 睡眠中。" : " 覚醒中。"),
+        style: style + " 最新の睡眠状態を話し方に反映し、切替自体は告知しない。" + sleepStyle };
 }

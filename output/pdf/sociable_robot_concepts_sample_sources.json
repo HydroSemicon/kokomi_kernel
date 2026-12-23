@@ -1,0 +1,296 @@
+{
+  "date": "2026-12-17",
+  "branch": "codex/wai-0014-console-monitors",
+  "head": "233f8a59ab0f8e1e46ba274cf6eaf5a83d99b61a",
+  "scope": "Current working tree, including any uncommitted implementation changes",
+  "source_files": {
+    "AGENTS.md": {
+      "sha256": "b06847190d173624a39abaf058192e41dbf4f03b77a096706bb2e550f6edba67",
+      "lines": 16
+    },
+    "README.md": {
+      "sha256": "949a189a4652e185f31e1c6214cf6bc8c45c802b9f9f96635d26621a047be15b",
+      "lines": 490
+    },
+    "package.json": {
+      "sha256": "513b258212482531c833146c005243b2a2e14e584c318f4d0666533b9f7b56f5",
+      "lines": 17
+    },
+    "config.json": {
+      "sha256": "07e02b91550ddfcaffce32790c7945aa73c0af1bc7b111a63a16d3be3cfa9bfd",
+      "lines": 242
+    },
+    "alice.js": {
+      "sha256": "08c6150c0bd54b2f8436e0fd545a4e99cbfe058d17f91b2d27d8e58545802d19",
+      "lines": 1353
+    },
+    "control_prompt.md": {
+      "sha256": "c68e51300385e260928d2d16e00c5f713146138b52e766f79b36c800d2080b73",
+      "lines": 356
+    },
+    "src/behavior/action-gate.js": {
+      "sha256": "585a2aebe1960fb8e71f8350840910b4117d198151ec47aa83918b1f3e34a31c",
+      "lines": 200
+    },
+    "src/behavior/context-composer.js": {
+      "sha256": "3d0726f8635ed35175875e2bf278d5fa41fe577d9c1ed726977be586fe585835",
+      "lines": 165
+    },
+    "src/behavior/drive-system.js": {
+      "sha256": "89966161fa8fd7479b1216380a8440c28ea56bb3dab685e75e4f5d79f07bb7d6",
+      "lines": 99
+    },
+    "src/behavior/environment-text.js": {
+      "sha256": "bc7c9cf3a5a3bbff09a5dad2cb886f1d8b6d36c7109391d4c86edf8aa5ad3b50",
+      "lines": 9
+    },
+    "src/behavior/event-store.js": {
+      "sha256": "0a4c25969bb6ca6cc39f23ec37e05a3932dff473f403ef080e73f793ef5a234a",
+      "lines": 104
+    },
+    "src/behavior/index.js": {
+      "sha256": "60b7dc9569524b44936a1d5c975fc73da9084f7b0e0a665761cd315fb468fe50",
+      "lines": 118
+    },
+    "src/behavior/observation.js": {
+      "sha256": "72ea4a14c9896be242c5cf209bc406a92ba92b9e09c8ae40c73ceec5e0306a89",
+      "lines": 70
+    },
+    "src/behavior/spontaneous-behavior.js": {
+      "sha256": "d230d221ec19b4b8a740fcaf8e4d610853c8a79024f381f7ef579451d40f7774",
+      "lines": 94
+    },
+    "src/behavior/state-store.js": {
+      "sha256": "6dd115eaee6a562738d7a32542d4851e4361f5bdcee71cf07c2a90a6bba92e50",
+      "lines": 250
+    },
+    "src/behavior/world-model.js": {
+      "sha256": "6d4aaae092fecdb3af1905d1a96cbc129aa82b9659cbb7561b6432dc6edad07d",
+      "lines": 85
+    },
+    "src/live/api-diagnostics.js": {
+      "sha256": "9cad0e7722644aa0ac81eeb01f3a084102b1835da7bd2166aa4a4a8ee234b2ec",
+      "lines": 38
+    },
+    "src/live/backend-queue.js": {
+      "sha256": "e0eadc44ccb6fc6b46e3e5b1378b924ebeb307ad83842f18bc83c81e8321fef2",
+      "lines": 24
+    },
+    "src/live/body-context.js": {
+      "sha256": "7b4e3004b1bd01e19e025d353f3d24f60641b9fc6e1f60872cee48cf10dcf6f1",
+      "lines": 19
+    },
+    "src/live/conversation-store.js": {
+      "sha256": "d1057fb8cabba23a05dbd36e15133daa1cc0c8ff2d7205569eb89579618414c3",
+      "lines": 135
+    },
+    "src/live/http-routes.js": {
+      "sha256": "559222d86a344a9d323b97d137aa495ab3e9a51857566a193cee47ac24544962",
+      "lines": 33
+    },
+    "src/live/kernel-bridge.js": {
+      "sha256": "bbaa1f5157065dd31e1fd9658b277887a56f059d891a7c2a6c9fa1d2422bf644",
+      "lines": 223
+    },
+    "src/live/memory-extractor.js": {
+      "sha256": "e1e0b67a3ced21889c9f8204ba5239a53a5c9b8b562f5de3941195240343dbad",
+      "lines": 188
+    },
+    "src/live/memory-wire.js": {
+      "sha256": "d8767a1133d693118a6576ece2d78e2274b1685e9e1691ba6e82fd3ada8359b8",
+      "lines": 42
+    },
+    "src/live/responses-backend.js": {
+      "sha256": "4d9afb0f7eb614196f3c42ae8ce10720e1d15aa752e445188eaeba3a7780c4de",
+      "lines": 164
+    },
+    "src/live/responses-schema.js": {
+      "sha256": "26cd22d1e96173ae1a861c274a8ed1c5c5dd74ddf4e9d50046635b269f653ee0",
+      "lines": 32
+    },
+    "src/live/session-service.js": {
+      "sha256": "db1dc19c9c200a50a0036026b84189807413a2b5e679703a58acc1761a9c327f",
+      "lines": 383
+    },
+    "src/live/text-budget.js": {
+      "sha256": "9d3f134612e3edc8823d0a1366e6461b8de4dfbb1eaccc962a917b3baab67e7c",
+      "lines": 27
+    },
+    "src/memory/memory-store.js": {
+      "sha256": "51e814b6743599655653189d4c19d7913f551441ee2bcced755201135acdcacc",
+      "lines": 250
+    },
+    "src/memory/normalize-existing.js": {
+      "sha256": "ddab474c7384f9c72d41c9483a82ea74f72aba38b3e2b29b7d2a96da90e80fcd",
+      "lines": 29
+    },
+    "src/perception/beats-cough-bridge.js": {
+      "sha256": "cfc413fb2c840264f8e9d7d8dfdaac055f7f1bfd60e4fefec4bd300e3c0e05ef",
+      "lines": 176
+    },
+    "src/perception/console-monitors.js": {
+      "sha256": "9d654a95a4837ee5482f03ecb4dbfb398a6eda9297a5c9d199d2b902ddeeb6f7",
+      "lines": 75
+    },
+    "src/perception/cough-service.js": {
+      "sha256": "b092eb0079b72155841e421086bd987cb20e2c0fb6b6f5ea872e71628c00c25f",
+      "lines": 155
+    },
+    "src/perception/deepsort-service.js": {
+      "sha256": "aa1f52fa3eac8e05c0f4d166161862427d4562bb54fe6d780afb017be62f8309",
+      "lines": 186
+    },
+    "src/protocol/llm-response.js": {
+      "sha256": "a5f7acb2afac47fc339b71a710de166c336f4c59439c6f1cf54554a109d072b7",
+      "lines": 185
+    },
+    "src/social/social-state-store.js": {
+      "sha256": "9f512ada84e0822c70b652bfa864b6f3a917073577b251414f925fa126e55c7c",
+      "lines": 200
+    },
+    "dashboard/app.js": {
+      "sha256": "a7ba6fff1ebf6d5115cc2cf062d97988e0b2349f849181b17ab7f61297c6d7e7",
+      "lines": 635
+    },
+    "dashboard/live-audio-monitor.js": {
+      "sha256": "741f867138c0b50d2b6a0746229ddb95e65cce88b70ec27cff406ba0285d2fb7",
+      "lines": 112
+    },
+    "dashboard/live-client.js": {
+      "sha256": "78102fa2a0b156101013ba57d0b05df8a87f807c6c85aa93ec9e597ad6f76a80",
+      "lines": 178
+    },
+    "dashboard/perception-monitors.js": {
+      "sha256": "432b43f04dbc3c306ac15168c7a2ea43325f948b8c775f89dc506f3e397b4ab3",
+      "lines": 133
+    },
+    "test/action-gate.test.js": {
+      "sha256": "d0738bf9ab386ff01804a5e7152571d81dcb8641711406fdf15c532d635373b8",
+      "lines": 139
+    },
+    "test/api-diagnostics.test.js": {
+      "sha256": "637f1c366c10a8969824a1c935ea5c5254bca9dfc077e8b415db1b94ef607af7",
+      "lines": 66
+    },
+    "test/behavior-architecture.test.js": {
+      "sha256": "b9e54a474471868271b81c36ef6d120aeaf702aa62d4e0d53253fce3b9661cc9",
+      "lines": 275
+    },
+    "test/console-monitors.test.js": {
+      "sha256": "038812cf36a9f6fb5cb290c2e3f6d71622fadd6449d62c3b690697e6185c25d2",
+      "lines": 138
+    },
+    "test/cough-detection.test.js": {
+      "sha256": "1d47b820f7e46543a3705b7c4b5dcf556342b1fcc85baa0f0dbfd0ac53068c63",
+      "lines": 286
+    },
+    "test/event-store.test.js": {
+      "sha256": "a0c6bc462eb6c70d2bd94f6a3e6624329d25e03d65899036efd8946bbbc30513",
+      "lines": 105
+    },
+    "test/live-audio-monitor.test.js": {
+      "sha256": "7117777f83668f5f4618c1251348d444b0eea3d466259480bf74c6178372daff",
+      "lines": 76
+    },
+    "test/live-browser.test.js": {
+      "sha256": "f20473ac8ec22e6d1de4833638ed6f78b709bbc8ca84f60eb30f3d3848006de9",
+      "lines": 78
+    },
+    "test/live-http.test.js": {
+      "sha256": "ac886e6f1d688f5340c44a81072b28a3adb6f081078bb12cb29dedf7bb0315ed",
+      "lines": 34
+    },
+    "test/live-memory.test.js": {
+      "sha256": "8bf78ebca134f87e97a829060421916bdfcff1eff0f4402435aa9deea8083f9d",
+      "lines": 357
+    },
+    "test/live-runtime.test.js": {
+      "sha256": "2b32053e7f79ea6a3d78f7851154fb6f2ecb9a70e6c33d6814735fd1b48493ca",
+      "lines": 408
+    },
+    "test/live-session.test.js": {
+      "sha256": "22488fc4ccc70a8d7158cdcd9db733caf3c464c1b9a13d87ea95ab6645ca7828",
+      "lines": 414
+    },
+    "test/llm-response.test.js": {
+      "sha256": "2c61337d0b690bde6fb72fd09c89e46f28f37b640ccdb321a681a42a4d4c130d",
+      "lines": 53
+    },
+    "test/memory-cli.test.js": {
+      "sha256": "086cf4d3d928208fde3b2262edf81607912ce77df1020f49a0fd4431bcd1e9f6",
+      "lines": 31
+    },
+    "test/memory-store.test.js": {
+      "sha256": "f71d163359db842024be0808a40a995ea30c5155da47f0726a948a5f49fce883",
+      "lines": 70
+    },
+    "test/perception-monitors-browser.test.js": {
+      "sha256": "04779396c35067aff93ce836195378363071065daf6ab2bebfc59da15a9b43a6",
+      "lines": 120
+    },
+    "test/social-state-store.test.js": {
+      "sha256": "e0053270226fa196f99e3ca2c87e8b549e7bf7fe7827665f005c28a803affd07",
+      "lines": 50
+    }
+  },
+  "readings": {
+    "book": {
+      "label": "Breazeal（2002）Designing Sociable Robots〔出版社による紹介〕",
+      "title": "Designing Sociable Robots",
+      "author": "Cynthia Breazeal",
+      "year": 2002,
+      "url": "https://mitpress.mit.edu/9780262524315/designing-sociable-robots/"
+    },
+    "framework": {
+      "label": "MIT Kismet資料「全体構造」",
+      "title": "The framework",
+      "url": "https://groups.csail.mit.edu/lbr/sociable/kismet.html"
+    },
+    "socializing": {
+      "label": "MIT Kismet資料「人との相互作用の調整」",
+      "title": "Socializing with people",
+      "url": "https://groups.csail.mit.edu/lbr/sociable/regulating-interaction.html"
+    },
+    "homeostasis": {
+      "label": "MIT Kismet資料「恒常性による調整」",
+      "title": "Homeostatic regulation mechanisms",
+      "url": "https://groups.csail.mit.edu/lbr/sociable/homeostatic-regulation.html"
+    },
+    "motivation": {
+      "label": "Breazeal（1998）動機づけと相互作用の研究",
+      "title": "A Motivational System for Regulating Human-Robot Interaction",
+      "url": "https://web.media.mit.edu/~cynthiab/Papers/BreazealAAAI98.pdf"
+    },
+    "emotions": {
+      "label": "MIT Kismet資料「感情」",
+      "title": "Emotions",
+      "url": "https://groups.csail.mit.edu/lbr/sociable/emotions.html"
+    },
+    "attention": {
+      "label": "MIT Kismet資料「視覚的注意」",
+      "title": "Visual attention",
+      "url": "https://groups.csail.mit.edu/lbr/sociable/visual-attention.html"
+    },
+    "behavior": {
+      "label": "MIT Kismet資料「行動システム」",
+      "title": "The behavior system",
+      "url": "https://groups.csail.mit.edu/lbr/sociable/behavior.html"
+    },
+    "brooks": {
+      "label": "Brooks（1991）表現に依存しない知能の設計, pp.139-140",
+      "title": "Intelligence without representation",
+      "url": "https://people.csail.mit.edu/brooks/papers/representation.pdf"
+    },
+    "feedback": {
+      "label": "Åström・Murray, Feedback Systems（フィードバックの教科書）第1章",
+      "title": "Feedback Systems: An Introduction for Scientists and Engineers, Chapter 1",
+      "url": "https://www.cds.caltech.edu/~murray/books/AM08/pdf/am08-intro_28Sep12.pdf"
+    },
+    "longterm": {
+      "label": "Breazeal（2004）人とロボットの相互作用, §IV-A, p.183",
+      "title": "Social Interactions in HRI: The Robot View",
+      "url": "https://arl.human.cornell.edu/879Readings/Breazeal2004.pdf",
+      "author_page": "https://www.media.mit.edu/publications/social-interactions-in-hri-the-robot-view-2/"
+    }
+  }
+}

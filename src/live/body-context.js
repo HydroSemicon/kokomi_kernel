@@ -3,6 +3,7 @@ export function bodyContext(snapshot, { intoxicationSignal, quantization }) {
     const environment = snapshot.world.environment;
     const people = snapshot.state.perception.visible_people.slice(0, 5).map((person) => person.name ?? person.identity_status);
     const facts = `現在の身体観測（定性的な世界モデル）: `
+        + (snapshot.world.body ? `あなた自身の機体（相手ではない）の姿勢=${snapshot.world.body.posture === "severe" ? "大きく傾いている" : snapshot.world.body.posture}; 動き=${snapshot.world.body.motion}; 安定化欲求=${snapshot.world.body.stability}; 動揺負荷=${snapshot.world.body.load}; ` : "姿勢・動揺は不明。")
         + `温熱状態=${describe(environment.thermal_condition)}; `
         + `明るさ=${describe(environment.lighting_condition)}; `
         + `在室=${describe(snapshot.world.room.is_occupied)}; `

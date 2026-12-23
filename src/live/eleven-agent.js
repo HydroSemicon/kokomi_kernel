@@ -15,6 +15,8 @@ export function kernelTool(config) {
 export const ELEVEN_VOICE_INSTRUCTIONS = `Conversation provider: ElevenLabs Realtime.
 Silence is normal. Wait silently. Never prompt for attention, check the connection,
 infer distress, or ask if the user is still there solely because of silence.
+A self-body cue describes your own robot body. Speak in the first person and
+preserve the owner of the observation. Do not invent pain, symptoms or unobserved body sensations. Never shift it to the listener.
 Use the selected Live voice frontend role in the shared control document below.
 Delegation means calling the asynchronous ask_kernel tool. Its empty arguments are intentional:
 the Kernel reads the actual user transcript and verifies the current turn itself.

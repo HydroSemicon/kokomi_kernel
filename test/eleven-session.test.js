@@ -97,6 +97,28 @@ async function fixture(t, { delegate, invalidAgent = false, rejectStart = false 
         } };
 }
 
+test("self posture stays first person and intervening speech cancels a pending remark", async t => {
+    const f = await fixture(t);
+    await f.attach(await f.service.start());
+    const s = f.service.session;
+    s.startedAt -= 20000;
+    const context = { turn_id:"test", self:{body:{subject:"self",posture:"severely_tilted"}},
+        behavior_proposals:[{kind:"body.consider_stability"}] };
+    const bridge = new LiveKernelBridge({ live:f.service, runBackend:async () => {
+        s.lastSpeechAt = Date.now();
+        return {turn_id:"test",result:"stale"};
+    } });
+    assert.equal(await bridge.submitSpontaneous(context,()=>true), null);
+    assert.equal(f.service.requestRemark("too soon",context),false);
+    s.lastSpeechAt -= 20000;
+    assert.equal(f.service.requestRemark("私の体が傾いています",context),true);
+    assert.equal(f.service.requestRemark("duplicate",context),false);
+    await waitFor(()=>f.providerEvents.some(e=>e.type==="user_message"));
+    const messages=f.providerEvents.filter(e=>e.type==="user_message");
+    assert.equal(messages.length,1);
+    assert.match(messages[0].text,/あなた自身の機体.*severely_tilted/u);
+});
+
 test("a cough triggers one spoken turn without creating user evidence or reusing a command", async (t) => {
     const f = await fixture(t);
     const owner = await f.service.start();

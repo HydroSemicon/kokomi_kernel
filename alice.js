@@ -21,6 +21,7 @@ import { mountElevenMedia } from "./src/live/eleven-media.js";
 import { LiveKernelBridge } from "./src/live/kernel-bridge.js";
 import { MemoryExtractor } from "./src/live/memory-extractor.js";
 import { mountLiveRoutes } from "./src/live/http-routes.js";
+import { streamImu } from "./src/perception/imu.js";
 import { bodyContext } from "./src/live/body-context.js";
 import { ResponsesBackend } from "./src/live/responses-backend.js";
 import { ApiDiagnostics } from "./src/live/api-diagnostics.js";
@@ -82,6 +83,7 @@ const eventReady = eventStore.initialize();
 const socialReady = socialStore.initialize();
 const runtimeReady = Promise.all([memoryReady, socialReady, eventReady]).then(async ([, , observations]) => {
     for (const observation of observations) {
+        if (observation.type === "sensor.imu_sample") continue;
         behaviorArchitecture.observe(observation, { generateProposals: false });
         socialStore.observe(observation);
         if (observation.type === "action.intention") actionGate.restoreIntention(observation.payload);
@@ -223,6 +225,7 @@ const deepSortService = new DeepSortService({
 });
 
 const serviceState = {
+    imu: { status: config.imu?.enabled ? "checking" : "disabled", label: "BNO055 IMU" },
     live: { status: LIVE_ENABLED ? "idle" : "disabled", label: "Live conversation",
         detail: LIVE_ENABLED ? (conversationApiKey ? "Start from the dashboard"
             : `Set ${ELEVEN_ENABLED ? "ELEVENLABS_API_KEY" : "OPENAI_API_KEY"}`) : "Disabled in config" },
@@ -1375,7 +1378,18 @@ for (const [name, relative] of Object.entries({
 })) app.get(`/vendor/eleven/${name}`, (_req, res) => res.sendFile(relative, { root: path.join(repositoryDirectory, "node_modules") }));
 
 let shuttingDown = false;
+const imuController = new AbortController();
+if (config.imu?.enabled && monitorCapabilities.poseMonitorUrl) {
+    streamImu(monitorCapabilities.poseMonitorUrl, config.imu, imuController.signal,
+        ({ input, checkpoint }) => ingestObservation(input, { persist: checkpoint }),
+        status => {
+            if (serviceState.imu.status !== status) updateService("imu", { status,
+                detail: status === "online" ? "Receiving motion samples" : "Check HAL motion stream and clock sync" });
+        }).catch(error => updateService("imu", { status: "error", detail: error.message }));
+}
+
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, async () => {
+    imuController.abort();
     if (shuttingDown) return;
     shuttingDown = true;
     try {

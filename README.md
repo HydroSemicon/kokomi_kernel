@@ -352,7 +352,7 @@ See [the Eleven migration specification](ELEVEN_CONVERSATION.md), [runtime confi
 | Tear actuator | Active action output | Audited speed/duration command and returned outcome |
 | Bluesky | Active guarded action | Explicitly authorized public post |
 | Face enrollment | Active guarded action | Explicitly authorized track-to-name binding |
-| Nine-axis IMU | Planned | Motion and posture observations |
+| Nine-axis IMU | BNO055 stream | Motion and posture observations |
 | eFlesh | Planned | Contact location, intensity, and duration |
 | Ethanol cell and flow path | Planned | Calibrated physiological measurement and flow-state observations |
 | Sneeze classifier | Planned | Environment-specific event recognition rather than generic YAMNet dependence |
@@ -450,7 +450,23 @@ The dashboard's Web Worker decodes the NDJSON feed. Canvas rendering uses
 animation frame. Angle readouts use `rpy_rel_deg`. A sensor error, disconnect,
 invalid orientation or 2.5 seconds without a fresh pose clears the model and
 readouts. Heartbeats do not refresh the pose. The worker reconnects automatically,
-and **再接続** starts a new connection immediately.
+and **再接続** starts a new connection immediately. Viewing the model does not
+control the independent Kernel subscription.
+
+With imu.enabled, use the updated embodied-hal bno055_pose.py. Each connection
+anchors HAL monotonic time to /api/status age_s and boot_id. The Kernel keeps
+hal_unix_s for diagnostics and rejects samples older than one second.
+With the torso stationary in normal posture,
+copy the displayed gravity XYZ into imu.upright, set imu.confirmed to true
+and restart. The vector is normalized. Until confirmed, tilt is diagnostic
+only and quiet motion alone permits recovery. Viewer recenter has no effect.
+Motion requires fresh motion XYZ vectors, boot_id, seq, monotonic_s and unix_s.
+At least 11 samples per half-second are required. Missing evidence expires
+after one second. Transitions and 60-second summaries are logged; restart
+discards live IMU state. Provisional thresholds: 25/65/150 degrees, 2 m/s²
+oscillating RMS and 2.5 g impact. Load increases by 0.15/s during shaking
+and 0.30 per impact, then halves every 30 s after two seconds of recovery.
+These are synthetic drives, not measurements of injury or emotion.
 
 The relay tests verify unchanged bytes, delivery before the source finishes,
 continued streaming beyond the connection timeout, and disconnect cleanup.

@@ -21,6 +21,16 @@
         }
     },
 
+    "imu": {
+        "enabled": true,
+        "upright": [-0.14, 0.53, 9.79],
+        "confirmed": true,
+        "quietMedian": 0.5,
+        "shakeRms": 2,
+        "impactG": 2.5,
+        "recoveryHalfLife": 30
+    },
+
     "sensors": {
         "bme280Url": "http://kokomi.local:5000/bme280/sensor_data",
         "brightnessUrl": "http://192.168.0.149:5000/cds/sensor_data",
@@ -53,6 +63,10 @@
             "bright_brightness": 75
         },
         "cooldowns": {
+            "imu_shake_ms": 30000,
+            "imu_impact_ms": 30000,
+            "imu_tilt_ms": 30000,
+            "imu_load_ms": 30000,
             "silence_ms": 10000,
             "greet_person_ms": 120000,
             "respond_to_touch_ms": 10000,
@@ -129,7 +143,7 @@
         "silenceWarningRepeatSeconds": 60,
         "silenceAudioLevel": 0.02,
         "audioStatsIntervalMs": 1000,
-        "stateSyncIntervalMs": 2000,
+        "stateSyncIntervalMs": 500,
         "maxEventBytes": 1048576,
         "maxPendingAppends": 32,
         "initialContextBudgetTokens": 6000,
